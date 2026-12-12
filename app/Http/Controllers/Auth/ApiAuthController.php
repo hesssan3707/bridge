@@ -26,7 +26,7 @@ class ApiAuthController extends Controller
             $validator = Validator::make($request->all(), [
                 'email' => 'required|email',
                 'password' => 'required|string',
-                'exchange_name' => 'required|string|in:bybit,binance,bingx', // Require exchange selection
+                'exchange_name' => 'required|string|in:bybit,binance,bingx,lbank', // Require exchange selection
             ]);
 
             if ($validator->fails()) {

@@ -3,13 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\FuturesFundingSnapshot;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class StrategiesFundingController extends Controller
 {
-    public function index(Request $request)
+    public function index()
     {
         $exchanges = ['bybit', 'binance', 'bingx', 'okx', 'bitget', 'gate'];
         $symbols = ['BTCUSDT', 'ETHUSDT'];
@@ -42,13 +41,25 @@ class StrategiesFundingController extends Controller
 
         $fundingSeries = [];
         $oiSeries = [];
+        $oiStats = [];
 
         foreach ($history as $row) {
             $ts = $row->metric_time ? $row->metric_time->getTimestampMs() : null;
             if ($ts === null) {
                 continue;
             }
-            $name = strtoupper((string) $row->exchange) . ' ' . (string) $row->symbol;
+            $exchange = (string) $row->exchange;
+            $symbol = (string) $row->symbol;
+            $name = strtoupper($exchange) . ' ' . $symbol;
+
+            if ($row->open_interest !== null) {
+                if (!isset($oiStats[$exchange][$symbol])) {
+                    $oiStats[$exchange][$symbol] = ['sum' => 0.0, 'count' => 0];
+                }
+                $oiStats[$exchange][$symbol]['sum'] += (float) $row->open_interest;
+                $oiStats[$exchange][$symbol]['count'] += 1;
+            }
+
             if (!isset($fundingSeries[$name])) {
                 $fundingSeries[$name] = [];
             }
@@ -78,7 +89,7 @@ class StrategiesFundingController extends Controller
             }
         }
 
-        $analysis = $this->analyzeMarket($latest, $history, $symbols, $exchanges);
+        $analysis = $this->analyzeMarket($latest, $oiStats, $symbols, $exchanges);
 
         try {
             if (($analysis['worst_level'] ?? null) === 'critical') {
@@ -106,24 +117,10 @@ class StrategiesFundingController extends Controller
         ]);
     }
 
-    private function analyzeMarket(array $latest, $history, array $symbols, array $exchanges): array
+    private function analyzeMarket(array $latest, array $oiStats, array $symbols, array $exchanges): array
     {
         $levels = [];
         $aggregates = [];
-
-        $oiStats = [];
-        foreach ($history as $row) {
-            if ($row->open_interest === null) {
-                continue;
-            }
-            $ex = (string) $row->exchange;
-            $sym = (string) $row->symbol;
-            if (!isset($oiStats[$ex][$sym])) {
-                $oiStats[$ex][$sym] = ['sum' => 0.0, 'count' => 0];
-            }
-            $oiStats[$ex][$sym]['sum'] += (float) $row->open_interest;
-            $oiStats[$ex][$sym]['count'] += 1;
-        }
 
         $fundingElevatedThreshold = 0.0002;
         $fundingCriticalThreshold = 0.0005;

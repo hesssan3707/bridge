@@ -273,6 +273,7 @@
 
             <!-- Demo Credentials Section -->
 
+            @if($exchange->supportsDemo())
             <div id="demo-credentials">
                 <div class="form-group">
                     <label for="demo_api_key">کلید API دمو (Demo API Key):</label>
@@ -301,15 +302,20 @@
                     @enderror
                 </div>
             </div>
+            @else
+                <small style="color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
+            @endif
 
             <div class="form-group" style="margin-bottom: 20px;">
                 <button type="button" onclick="testRealConnectionEdit()" class="btn btn-glass btn-glass-info is-active" id="test-real-btn-edit" style="margin-left: 10px;">
                     <i class="fas fa-plug"></i> تست اتصال حساب واقعی
                 </button>
                 
+                @if($exchange->supportsDemo())
                 <button type="button" onclick="testDemoConnectionEdit()" class="btn btn-glass btn-glass-success is-active" id="test-demo-btn-edit" style="display: none;">
                     <i class="fas fa-vial"></i> تست اتصال حساب دمو
                 </button>
+                @endif
                 <div class="form-group" style="margin-top: 8px;">
                     <small style="color:#6b7280;">این دکمه‌ها فقط تست اتصال هستند و درخواست ارسال نمی‌شود.</small>
                 </div>
@@ -347,9 +353,12 @@
 
 <script>
 function checkDemoInputs() {
-    const demoApiKey = document.getElementById('demo_api_key').value.trim();
-    const demoApiSecret = document.getElementById('demo_api_secret').value.trim();
+    const keyInput = document.getElementById('demo_api_key');
+    const secretInput = document.getElementById('demo_api_secret');
     const demoTestBtn = document.getElementById('test-demo-btn-edit');
+    if (!keyInput || !secretInput || !demoTestBtn) return;
+    const demoApiKey = keyInput.value.trim();
+    const demoApiSecret = secretInput.value.trim();
     
     if (demoApiKey && demoApiSecret) {
         demoTestBtn.style.display = 'inline-block';
@@ -551,6 +560,18 @@ const ApiHelpEdit = (function(){
                         <li>User Center → API Management → Create New API</li>
                         <li>مجوزهای Spot/Futures با Trade را فعال کنید</li>
                         <li>کلیدها را در فرم وارد کنید</li>
+                    </ol>
+                    ${commonWarn}
+                </div>`;
+            case 'lbank':
+                return `
+                <div>
+                    <h4 style="margin:6px 0 10px 0;">LBank</h4>
+                    <ol style="line-height:1.9; padding-right:18px; text-align:right;">
+                        <li>حساب را به نسخهٔ V3 ارتقا دهید و سپس از بخش API Management کلید API V3 و Secret بسازید.</li>
+                        <li>مجوزهای خواندن و معاملهٔ Spot و Perpetual را فعال کنید.</li>
+                        <li>دسترسی ثبت سفارش OpenAPI V3 در حالت Beta است؛ برای فعال‌سازی آن با تیم BD صرافی تماس بگیرید.</li>
+                        <li>این اتصال به حساب واقعی متصل می‌شود و محیط Sandbox رسمی در تنظیمات اتصال وجود ندارد.</li>
                     </ol>
                     ${commonWarn}
                 </div>`;

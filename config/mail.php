@@ -13,7 +13,8 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'smtp'),
+    // Keep local development emails in memory so no message reaches a real recipient.
+    'default' => env('APP_ENV', 'production') === 'local' ? 'array' : env('MAIL_MAILER', 'smtp'),
 
     /*
     |--------------------------------------------------------------------------

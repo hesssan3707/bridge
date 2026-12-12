@@ -691,7 +691,7 @@ Content-Type: application/json</div>
                     <td>symbol</td>
                     <td>string</td>
                     <td class="required">الزامی</td>
-                    <td>جفت ارز معاملاتی. بازارهای پشتیبانی شده: BTCUSDT, ETHUSDT, ADAUSDT, DOTUSDT, BNBUSDT, XRPUSDT, SOLUSDT, TRXUSDT, DOGEUSDT, LTCUSDT</td>
+                    <td>نماد یکی از بازارهای فعال‌شده در پنل مدیریت؛ برای نمونه BTCUSDT</td>
                 </tr>
                 <tr>
                     <td>entry1</td>

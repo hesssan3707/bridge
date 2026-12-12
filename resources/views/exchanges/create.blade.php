@@ -292,9 +292,9 @@
                 <label>انتخاب صرافی:</label>
                 @if(count($availableExchanges) > 0)
                     @foreach($availableExchanges as $key => $exchange)
-                        <div class="exchange-option" onclick="selectExchangeOwn('{{ $key }}', '{{ $exchange['color'] }}')" id="own-exchange-{{ $key }}">
+                        <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeOwn('{{ $key }}', '{{ $exchange['color'] }}')" id="own-exchange-{{ $key }}">
                             <div class="exchange-info">
-                                <img src="{{ asset('public/logos/' . $key . '-logo.png') }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
+                                <img src="{{ asset('logos/' . $key . '-logo.' . ($key === 'lbank' ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
                                     <h4 style="margin: 0;">{{ $exchange['name'] }}</h4>
                                 </div>
@@ -378,6 +378,8 @@
                     </div>
 
 
+                    <small id="demo-unavailable-message" style="display:none;color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
+
                     <div class="form-group" style="margin-bottom: 8px;">
                         <button type="button" onclick="testRealConnectionCreate()" class="btn btn-glass btn-glass-info is-active" id="test-real-btn-create" style="margin-left: 10px;">
                             <i class="fas fa-plug"></i> تست اتصال حساب واقعی
@@ -417,9 +419,9 @@
                 <label>انتخاب صرافی:</label>
                 @if(count($availableExchanges) > 0)
                     @foreach($availableExchanges as $key => $exchange)
-                        <div class="exchange-option" onclick="selectExchangeCompany('{{ $key }}', '{{ $exchange['color'] }}')" id="company-exchange-{{ $key }}">
+                        <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeCompany('{{ $key }}', '{{ $exchange['color'] }}')" id="company-exchange-{{ $key }}">
                             <div class="exchange-info">
-                                <img src="{{ asset('public/logos/' . $key . '-logo.png') }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
+                                <img src="{{ asset('logos/' . $key . '-logo.' . ($key === 'lbank' ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
                                     <h4 style="margin: 0;">{{ $exchange['name'] }}</h4>
                                 </div>
@@ -440,7 +442,7 @@
             <div class="form-group">
                 <label>نوع حساب (امکان انتخاب چندگانه):</label>
                 <div class="account-type-group">
-                    <label class="account-type">
+                    <label class="account-type" id="company-demo-account-option">
                         <input id="company-type-live" type="checkbox" name="account_types[]" value="live">
                         <span class="account-type__box radio-glass">
                             <span class="account-type__dot radio-dot" aria-hidden="true"></span>
@@ -522,6 +524,18 @@ function selectExchangeOwn(exchangeName, color) {
 
     // Update form styling to match exchange color
     document.documentElement.style.setProperty('--primary-color', color);
+
+    const demoSupported = selectedOption.dataset.demoSupported !== '0';
+    const demoCredentials = document.getElementById('demo-credentials');
+    const demoMessage = document.getElementById('demo-unavailable-message');
+    const demoTestButton = document.getElementById('test-demo-btn-create');
+    if (demoCredentials) demoCredentials.style.display = demoSupported ? '' : 'none';
+    if (demoMessage) demoMessage.style.display = demoSupported ? 'none' : 'block';
+    if (!demoSupported) {
+        document.getElementById('demo_api_key').value = '';
+        document.getElementById('demo_api_secret').value = '';
+        if (demoTestButton) demoTestButton.style.display = 'none';
+    }
 }
 
 function selectExchangeCompany(exchangeName, color) {
@@ -552,6 +566,11 @@ function checkDemoInputs() {
     const demoApiKey = document.getElementById('demo_api_key').value.trim();
     const demoApiSecret = document.getElementById('demo_api_secret').value.trim();
     const demoTestBtn = document.getElementById('test-demo-btn-create');
+    const selectedOption = document.querySelector('[id^="own-exchange-"].selected');
+    if (selectedOption?.dataset.demoSupported === '0') {
+        if (demoTestBtn) demoTestBtn.style.display = 'none';
+        return;
+    }
 
     if (demoApiKey && demoApiSecret) {
         demoTestBtn.style.display = 'inline-block';
@@ -767,6 +786,18 @@ const ApiHelpCreate = (function(){
                     </ol>
                     ${commonWarn}
                 </div>`;
+            case 'lbank':
+                return `
+                <div>
+                    <h4 style="margin:6px 0 10px 0;">LBank</h4>
+                    <ol style="line-height:1.9; padding-right:18px; text-align:right;">
+                        <li>حساب را به نسخهٔ V3 ارتقا دهید و سپس از بخش API Management کلید API V3 و Secret بسازید.</li>
+                        <li>مجوزهای خواندن و معاملهٔ Spot و Perpetual را فعال کنید.</li>
+                        <li>دسترسی ثبت سفارش OpenAPI V3 در حالت Beta است؛ برای فعال‌سازی آن با تیم BD صرافی تماس بگیرید.</li>
+                        <li>این اتصال محیط Sandbox رسمی ندارد؛ کلیدهای واردشده به حساب واقعی متصل می‌شوند.</li>
+                    </ol>
+                    ${commonWarn}
+                </div>`;
             default:
                 return `<div>لطفاً ابتدا صرافی را انتخاب کنید تا راهنما نمایش داده شود.</div>`;
         }
@@ -815,6 +846,9 @@ function applyCompanyTypeLocks(exchangeName) {
     const liveCb = document.getElementById('company-type-live');
     const demoCb = document.getElementById('company-type-demo');
     const infoEl = document.getElementById('company-pending-info');
+    const selectedOption = document.getElementById('company-exchange-' + exchangeName);
+    const demoSupported = selectedOption?.dataset.demoSupported !== '0';
+    const demoLabel = document.getElementById('company-demo-account-option');
 
     // Reset state
     [liveCb, demoCb].forEach(cb => {
@@ -824,6 +858,11 @@ function applyCompanyTypeLocks(exchangeName) {
         const box = cb.closest('.account-type')?.querySelector('.account-type__box');
         if (box) box.style.opacity = '1';
     });
+    if (demoCb) {
+        demoCb.disabled = !demoSupported;
+        demoCb.checked = false;
+    }
+    if (demoLabel) demoLabel.style.display = demoSupported ? '' : 'none';
     if (infoEl) { infoEl.style.display = 'none'; infoEl.textContent = ''; }
 
     // Apply locks

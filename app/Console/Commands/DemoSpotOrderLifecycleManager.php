@@ -290,6 +290,18 @@ class DemoSpotOrderLifecycleManager extends Command
                 $normalized['average'] = isset($item['avgPrice']) ? (float)$item['avgPrice'] : null;
                 break;
 
+            case 'lbank':
+                $normalized['status'] = $item['orderStatus'] ?? ($item['status'] ?? null);
+                $normalized['filled'] = isset($item['cumExecQty']) ? (float) $item['cumExecQty'] : (isset($item['executedQty']) ? (float) $item['executedQty'] : null);
+                $normalized['average'] = isset($item['avgPrice']) ? (float) $item['avgPrice'] : null;
+                if (isset($item['feeAmount']) || isset($item['fee'])) {
+                    $normalized['fee'] = [
+                        'cost' => (float) ($item['feeAmount'] ?? $item['fee']),
+                        'currency' => $item['feeCurrency'] ?? $item['feeToken'] ?? null,
+                    ];
+                }
+                break;
+
             default:
                 $normalized['status'] = $item['status'] ?? null;
                 $normalized['filled'] = $item['filled'] ?? null;

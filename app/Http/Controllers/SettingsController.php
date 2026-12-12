@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\UserAccountSetting;
+use App\Models\ManagedMarket;
 use App\Services\Exchanges\ExchangeFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,18 +33,26 @@ class SettingsController extends Controller
 
         try {
             $request->validate([
-                'selected_market' => 'required|string|in:BTCUSDT,ETHUSDT,ADAUSDT,DOTUSDT,BNBUSDT,XRPUSDT,SOLUSDT,TRXUSDT,DOGEUSDT,LTCUSDT',
+                'selected_market' => ['required', 'string', \Illuminate\Validation\Rule::in(ManagedMarket::activeSymbols())],
                 // Accept loss:profit minima values (3:1, 2:1, 1:1, 1:2)
                 'min_rr_ratio' => 'required|string|in:3:1,2:1,1:1,1:2'
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
+            $errors = $e->errors();
             Log::error('Validation failed for strict mode activation', [
                 'user_id' => Auth::id(),
-                'errors' => $e->errors()
+                'errors' => $errors
             ]);
+
+            $message = isset($errors['selected_market'])
+                ? 'بازار انتخابی معتبر نیست. لطفاً یکی از بازارهای موجود را انتخاب کنید.'
+                : (isset($errors['min_rr_ratio'])
+                    ? 'نسبت سود به ضرر انتخابی معتبر نیست. لطفاً یکی از گزینه‌های موجود را انتخاب کنید.'
+                    : 'اطلاعات واردشده معتبر نیست.');
+
             return response()->json([
                 'success' => false,
-                'message' => 'بازار انتخابی معتبر نیست. لطفاً یکی از بازارهای موجود را انتخاب کنید.'
+                'message' => $message
             ], 422);
         }
         

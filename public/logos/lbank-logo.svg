@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LBank">
+  <rect width="128" height="128" rx="64" fill="#f2a900"/>
+  <path d="M37 28h18v55h37v17H37z" fill="#fff"/>
+  <path d="M75 38h19v14H75zm0 23h19v14H75z" fill="#fff" opacity=".9"/>
+</svg>

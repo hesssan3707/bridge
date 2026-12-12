@@ -546,7 +546,7 @@ class User extends Authenticatable
         // Switch to hedge mode after making exchange default
         try {
             $exchangeService = \App\Services\Exchanges\ExchangeFactory::createForUserExchange($exchange);
-            $exchangeService->switchPositionMode(true);
+            $exchangeService->switchPositionMode(true, $this->getAccountOwner()->selected_market ?? null);
             // Duplicate info log removed; controller-level logging covers this state change
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::warning('Failed to activate hedge mode during model exchange switch', [

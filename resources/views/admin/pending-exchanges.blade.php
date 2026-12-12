@@ -87,7 +87,7 @@
     }
     
     .table-container {
-        overflow-x: auto;
+        overflow-x: hidden;
         border-radius: 15px;
         background: white;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
@@ -472,26 +472,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <nav class="admin-nav">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </nav>
-    </div>
-
-    @if($pendingExchanges->count() > 0)
-        <div class="content-card" style="margin-bottom: 20px;">
-            <div style="text-align: center; padding: 20px;">
-                <h3 style="margin: 0; color: #2c3e50;">درخواست‌های در انتظار تأیید</h3>
-                <p style="margin: 10px 0 0 0; color: #6c757d;">{{ $pendingExchanges->count() }} درخواست</p>
-            </div>
-        </div>
-    @endif
+    @include('admin.partials.navigation')
 
     @if(session('success'))
         <div class="alert alert-success">
@@ -549,12 +530,12 @@
                         <div class="approval-form">
                             <!-- Test Connection Section -->
                             <div class="test-connection-section" style="margin-bottom: 15px; padding: 10px; background: #f8f9fa; border-radius: 6px;">
-                                <button type="button" class="btn btn-info" onclick="testRealConnection({{ $exchange->id }})" id="test-real-btn-{{ $exchange->id }}">
-                                    تست اتصال حساب واقعی
+                                <button type="button" class="admin-icon-button admin-icon-button--info" aria-label="آزمایش اتصال حساب واقعی {{ $exchange->exchange_display_name }}" title="آزمایش اتصال واقعی" onclick="testRealConnection({{ $exchange->id }})" id="test-real-btn-{{ $exchange->id }}">
+                                    <i class="fas fa-plug" aria-hidden="true"></i>
                                 </button>
                                 @if($exchange->hasDemoCredentials())
-                                    <button type="button" class="btn btn-info" onclick="testDemoConnection({{ $exchange->id }})" id="test-demo-btn-{{ $exchange->id }}" style="margin-right: 10px;">
-                                        تست اتصال حساب دمو
+                                    <button type="button" class="admin-icon-button admin-icon-button--info" aria-label="آزمایش اتصال حساب دمو {{ $exchange->exchange_display_name }}" title="آزمایش اتصال دمو" onclick="testDemoConnection({{ $exchange->id }})" id="test-demo-btn-{{ $exchange->id }}">
+                                        <i class="fas fa-flask" aria-hidden="true"></i>
                                     </button>
                                 @endif
                                 <div id="test-real-result-{{ $exchange->id }}" class="test-result" style="margin-top: 10px; display: none;"></div>
@@ -567,9 +548,8 @@
                                 @csrf
                                 <textarea name="admin_notes" placeholder="یادداشت تأیید (اختیاری)..."></textarea>
                                 <div class="approval-actions">
-                                    <button type="button" class="btn btn-success" 
-                                            onclick="confirmApproveExchange({{ $exchange->id }})">
-                                        ✓ تأیید
+                                    <button type="button" class="admin-icon-button admin-icon-button--success" aria-label="تأیید صرافی {{ $exchange->exchange_display_name }}" title="تأیید درخواست" onclick="confirmApproveExchange({{ $exchange->id }})">
+                                        <i class="fas fa-check" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             </form>
@@ -578,9 +558,8 @@
                                 @csrf
                                 <textarea name="admin_notes" placeholder="دلیل رد (الزامی)..." required></textarea>
                                 <div class="approval-actions">
-                                    <button type="button" class="btn btn-danger" 
-                                            onclick="confirmRejectExchange({{ $exchange->id }})">
-                                        ✗ رد
+                                    <button type="button" class="admin-icon-button admin-icon-button--danger" aria-label="رد صرافی {{ $exchange->exchange_display_name }}" title="رد درخواست" onclick="confirmRejectExchange({{ $exchange->id }})">
+                                        <i class="fas fa-xmark" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             </form>
@@ -593,10 +572,7 @@
                 {{ $pendingExchanges->links() }}
             </div>
         @else
-            <div class="empty-state">
-                <h3>درخواست صرافی‌ای در انتظار تأیید وجود ندارد</h3>
-                <p>همه درخواست‌های صرافی بررسی شده‌اند</p>
-            </div>
+            <div class="admin-empty-state">داده‌ای وجود ندارد</div>
         @endif
     </div>
 </div>
@@ -608,10 +584,14 @@ const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribut
 function testRealConnection(exchangeId) {
     const button = document.getElementById(`test-real-btn-${exchangeId}`);
     const resultDiv = document.getElementById(`test-real-result-${exchangeId}`);
-    
+    if (!button || !resultDiv) return;
+
     // Show loading state
+    const originalLabel = button.getAttribute('aria-label') || button.title;
     button.disabled = true;
-    button.textContent = 'در حال تست...';
+    button.setAttribute('aria-label', 'در حال آزمایش اتصال');
+    button.title = 'در حال آزمایش اتصال';
+    button.querySelector('i')?.classList.add('fa-spin');
     resultDiv.style.display = 'block';
     resultDiv.className = 'test-result loading';
     resultDiv.innerHTML = 'در حال بررسی اتصال و اعتبارسنجی کلید API واقعی...';
@@ -629,7 +609,9 @@ function testRealConnection(exchangeId) {
     .then(response => response.json())
     .then(data => {
         button.disabled = false;
-        button.textContent = 'تست اتصال حساب واقعی';
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
         
         if (data.success) {
             // Determine result class based on recommendation
@@ -685,7 +667,9 @@ function testRealConnection(exchangeId) {
     })
     .catch(error => {
         button.disabled = false;
-        button.textContent = 'تست اتصال حساب واقعی';
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
         resultDiv.className = 'test-result error';
         resultDiv.innerHTML = `<div><strong>خطا در ارتباط:</strong> لطفاً دوباره تلاش کنید</div>`;
         console.error('Test real connection error:', error);
@@ -698,9 +682,11 @@ function testDemoConnection(exchangeId) {
     if (!button) return;
 
     // Show loading state
+    const originalLabel = button.getAttribute('aria-label') || button.title;
     button.disabled = true;
-    const originalText = button.textContent;
-    button.textContent = 'در حال تست...';
+    button.setAttribute('aria-label', 'در حال آزمایش اتصال');
+    button.title = 'در حال آزمایش اتصال';
+    button.querySelector('i')?.classList.add('fa-spin');
 
     // Make AJAX request
     fetch(`/admin/exchanges/${exchangeId}/test`, {
@@ -715,7 +701,9 @@ function testDemoConnection(exchangeId) {
     .then(response => response.json())
     .then(data => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
 
         if (data.success) {
             modernAlert('موفقیت', `نتیجه تست حساب دمو: ${data.message}`, 'success');
@@ -725,7 +713,9 @@ function testDemoConnection(exchangeId) {
     })
     .catch(error => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
         modernAlert('خطا', 'خطا در ارتباط: لطفاً دوباره تلاش کنید', 'error');
         console.error('Test demo connection error:', error);
     });

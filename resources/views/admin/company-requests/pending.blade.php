@@ -33,17 +33,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <div class="admin-nav" style="margin-top:10px;">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </div>
-    </div>
+    @include('admin.partials.navigation')
 
     <div class="content-card">
         @if(session('success'))
@@ -54,12 +44,12 @@
         @endif
 
         @if($requests->isEmpty())
-            <div class="empty-state">هیچ درخواست در انتطار بررسی وجود ندارد.</div>
+            <div class="admin-empty-state">داده‌ای وجود ندارد</div>
         @else
             @foreach($requests as $req)
                 <div class="request-row">
                     <div class="exchange-info">
-                        <img src="{{ asset('public/logos/' . $req->exchange_name . '-logo.png') }}" alt="{{ substr($req->exchange_name,0,2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
+                        <img src="{{ asset('logos/' . $req->exchange_name . '-logo.png') }}" alt="{{ substr($req->exchange_name,0,2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
                     </div>
                     <div>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -93,7 +83,7 @@
                                 <label style="margin-top:8px;">یادداشت مدیر (اختیاری):</label>
                                 <textarea name="admin_notes" rows="3" placeholder="توضیحات یا یادداشت برای این درخواست..."></textarea>
                                 <div class="approval-actions">
-                                    <button type="submit" class="btn btn-success">تأیید و تخصیص</button>
+                                    <button type="submit" class="admin-icon-button admin-icon-button--success" aria-label="تأیید و تخصیص دسترسی" title="تأیید و تخصیص"><i class="fas fa-check" aria-hidden="true"></i></button>
                                 </div>
                             </form>
 
@@ -101,7 +91,7 @@
                                 @csrf
                                 <textarea name="admin_notes" rows="2" placeholder="دلیل رد (اختیاری)"></textarea>
                                 <div class="approval-actions">
-                                    <button type="submit" class="btn btn-danger">رد درخواست</button>
+                                    <button type="submit" class="admin-icon-button admin-icon-button--danger" aria-label="رد درخواست" title="رد درخواست"><i class="fas fa-xmark" aria-hidden="true"></i></button>
                                 </div>
                             </form>
                         </div>

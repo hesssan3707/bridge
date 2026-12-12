@@ -39,7 +39,7 @@ class RegisterController extends Controller
     public function verifyConfirmation(Request $request)
     {
         $request->validate([
-            'code' => 'required|digits:5',
+            'code' => 'required|digits:' . (app()->environment('local') ? '4' : '5'),
         ]);
         $pending = session('pending_registration');
         if (!$pending) {
@@ -96,8 +96,10 @@ class RegisterController extends Controller
         }
 
         try {
-            // Generate 5-digit confirmation code
-            $code = str_pad(random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+            // Use a predictable code locally; production keeps random 5-digit codes.
+            $code = app()->environment('local')
+                ? '1111'
+                : str_pad(random_int(0, 99999), 5, '0', STR_PAD_LEFT);
             // Save code to confirmation_codes table
             ConfirmationCode::insert([
                 'email' => $request->email,

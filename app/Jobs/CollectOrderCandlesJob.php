@@ -195,6 +195,35 @@ class CollectOrderCandlesJob implements ShouldQueue
                     ];
                 }
             }
+        } elseif ($name === 'lbank') {
+            $list = $raw['list'] ?? $raw['data'] ?? $raw;
+            foreach ((array) $list as $c) {
+                if (!is_array($c)) {
+                    continue;
+                }
+                if (isset($c[0], $c[1], $c[2], $c[3], $c[4])) {
+                    $time = (int) $c[0];
+                    $candles[] = [
+                        'time' => $time > 1000000000000 ? (int) floor($time / 1000) : $time,
+                        'open' => (float) $c[1],
+                        'high' => (float) $c[2],
+                        'low' => (float) $c[3],
+                        'close' => (float) $c[4],
+                    ];
+                    continue;
+                }
+                $time = (int) ($c['timestamp'] ?? $c['time'] ?? $c['openTime'] ?? $c['t'] ?? 0);
+                if ($time <= 0) {
+                    continue;
+                }
+                $candles[] = [
+                    'time' => $time > 1000000000000 ? (int) floor($time / 1000) : $time,
+                    'open' => (float) ($c['open'] ?? $c['o'] ?? 0),
+                    'high' => (float) ($c['high'] ?? $c['h'] ?? 0),
+                    'low' => (float) ($c['low'] ?? $c['l'] ?? 0),
+                    'close' => (float) ($c['close'] ?? $c['c'] ?? 0),
+                ];
+            }
         } elseif ($name === 'bingx') {
             $list = $raw['data'] ?? $raw['result'] ?? $raw['list'] ?? [];
             foreach ($list as $k) {

@@ -3,6 +3,7 @@
 namespace App\Services\Exchanges;
 
 use GuzzleHttp\Client;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Http;
 
 class BybitApiService implements ExchangeApiServiceInterface
@@ -38,13 +39,17 @@ class BybitApiService implements ExchangeApiServiceInterface
         return hash_hmac('sha256', $payload, $this->apiSecret);
     }
 
-    private function sendRequestWithoutCredentials(string $method, string $endpoint, array $params = [])
+    private function sendRequestWithoutCredentials(string $method, string $endpoint, array $params = [], int $timeout = 10, int $connectTimeout = 5, int $attempts = 1)
     {
         $headers = [
             'Content-Type' => 'application/json',
         ];
 
-        $response = Http::withHeaders($headers)->timeout(10)->connectTimeout(5)->{$method}("{$this->baseUrl}{$endpoint}", $params);
+        $response = Http::withHeaders($headers)
+            ->retry($attempts, 250)
+            ->timeout($timeout)
+            ->connectTimeout($connectTimeout)
+            ->{$method}("{$this->baseUrl}{$endpoint}", $params);
 
         $responseData = $response->json();
 
@@ -159,7 +164,7 @@ class BybitApiService implements ExchangeApiServiceInterface
         return $this->sendRequest('POST', '/v5/position/set-trading-stop', $params);
     }
 
-    public function switchPositionMode(bool $hedgeMode): array
+    public function switchPositionMode(bool $hedgeMode, ?string $symbol = null): array
     {
         $mode = $hedgeMode ? 3 : 0;
         $result = $this->sendRequest('POST', '/v5/position/switch-mode', [
@@ -226,29 +231,104 @@ class BybitApiService implements ExchangeApiServiceInterface
     {
         return $this->sendRequestWithoutCredentials('GET', '/v5/market/tickers', ['category' => 'linear', 'symbol' => $symbol]);
     }
-    public function getKlines(string $symbol , string $interval , $limit): array
+
+    /** Fetch a single snapshot containing all Bybit linear-market tickers. */
+    public function getLinearTickers(): array
     {
-        // Normalize interval for Bybit v5: minutes numeric ('1','3','5','15','30','60','120','240','360','720'), or 'D','W','M'
-        $normalized = $interval;
+        return $this->sendRequestWithoutCredentials('GET', '/v5/market/tickers', ['category' => 'linear'], 8, 4, 2);
+    }
+
+    public function getKlines(string $symbol, string $interval, $limit): array
+    {
+        return $this->sendRequestWithoutCredentials('GET', '/v5/market/kline', [
+            'category' => 'linear',
+            'interval' => $this->normalizeKlineInterval($interval),
+            'symbol' => $symbol,
+            'limit' => $limit,
+        ], 10, 5, 2);
+    }
+
+    /**
+     * Fetch the same kline interval for multiple symbols concurrently.
+     * Bybit still receives one request per symbol; the pool reduces total wait time.
+     * Failed symbols are returned as an `_error` entry without failing the other requests.
+     *
+     * @return array<string, array>
+     */
+    public function getKlinesForSymbols(array $symbols, string $interval, int $limit): array
+    {
+        $symbols = array_values(array_unique(array_filter($symbols)));
+        if ($symbols === []) {
+            return [];
+        }
+
+        $params = [
+            'category' => 'linear',
+            'interval' => $this->normalizeKlineInterval($interval),
+            'limit' => $limit,
+        ];
+        $url = "{$this->baseUrl}/v5/market/kline";
+        $responses = Http::pool(function (Pool $pool) use ($symbols, $params, $url) {
+            foreach ($symbols as $symbol) {
+                $pool->as($symbol)
+                    ->withHeaders(['Content-Type' => 'application/json'])
+                    ->retry(3, 250)
+                    ->timeout(10)
+                    ->connectTimeout(5)
+                    ->get($url, $params + ['symbol' => $symbol]);
+            }
+        });
+
+        $results = [];
+        foreach ($symbols as $symbol) {
+            $response = $responses[$symbol] ?? null;
+            if ($response instanceof \Throwable) {
+                $results[$symbol] = ['_error' => $response->getMessage()];
+                continue;
+            }
+
+            if (!$response) {
+                $results[$symbol] = ['_error' => 'No response returned from Bybit.'];
+                continue;
+            }
+
+            $responseData = $response->json();
+            if ($response->failed() || ($responseData['retCode'] ?? 0) !== 0) {
+                $errorCode = $responseData['retCode'] ?? 'N/A';
+                $errorMessage = $responseData['retMsg'] ?? $response->body();
+                $results[$symbol] = ['_error' => "Bybit API Error on /v5/market/kline. Code: {$errorCode}, Msg: {$errorMessage}"];
+                continue;
+            }
+
+            $results[$symbol] = $responseData['result'] ?? [];
+        }
+
+        return $results;
+    }
+
+    private function normalizeKlineInterval(string $interval): string
+    {
         $lower = strtolower($interval);
         if (preg_match('/^\d+m$/', $lower)) {
-            // convert like '15m' -> '15'
-            $normalized = (string)intval($lower);
-        } elseif (preg_match('/^\d+h$/', $lower)) {
-            // convert like '1h' -> '60'
-            $normalized = (string)(intval($lower) * 60);
-        } elseif (in_array(strtoupper($interval), ['D','W','M'])) {
-            $normalized = strtoupper($interval);
-        } elseif ($lower === '1day') {
-            $normalized = 'D';
-        } elseif ($lower === '60min') {
-            $normalized = '60';
-        } elseif (preg_match('/^\d+$/', $lower)) {
-            // already numeric minutes
-            $normalized = $lower;
+            return (string) intval($lower);
         }
-    
-        return $this->sendRequestWithoutCredentials('GET', '/v5/market/kline', ['category' => 'linear', 'interval' => $normalized, 'symbol' => $symbol , 'limit' => $limit]);
+        if (preg_match('/^\d+h$/', $lower)) {
+            return (string) (intval($lower) * 60);
+        }
+        if (in_array(strtoupper($interval), ['D', 'W', 'M'], true)) {
+            return strtoupper($interval);
+        }
+        if (in_array($lower, ['1d', '1day'], true)) {
+            return 'D';
+        }
+        if ($lower === '60min') {
+            return '60';
+        }
+        if (preg_match('/^\d+$/', $lower)) {
+            return $lower;
+        }
+
+        return $interval;
     }
 
     /**

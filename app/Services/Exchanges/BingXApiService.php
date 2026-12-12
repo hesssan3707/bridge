@@ -230,7 +230,7 @@ class BingXApiService implements ExchangeApiServiceInterface
         return $this->sendRequest('post', '/openApi/swap/v2/trade/stopOrder', $params);
     }
 
-    public function switchPositionMode(bool $hedgeMode): array
+    public function switchPositionMode(bool $hedgeMode, ?string $symbol = null): array
     {
         // Based on research, this endpoint is for setting position mode.
         // BingX uses dualSidePosition parameter similar to Binance

@@ -50,6 +50,7 @@ class ExchangeConfigService
             'description' => $config['description'],
             'website' => $config['website'],
             'supported_features' => $config['supported_features'],
+            'demo_supported' => $config['demo_supported'] ?? true,
         ];
     }
 
@@ -76,6 +77,7 @@ class ExchangeConfigService
             'min_order_size' => $config['min_order_size'],
             'supported_symbols' => $config['supported_symbols'],
             'supported_features' => $config['supported_features'],
+            'demo_supported' => $config['demo_supported'] ?? true,
         ];
     }
 
@@ -124,6 +126,7 @@ class ExchangeConfigService
                 'description' => $config['description'],
                 'website' => $config['website'],
                 'supported_features' => $config['supported_features'],
+                'demo_supported' => $config['demo_supported'] ?? true,
             ];
         }
 

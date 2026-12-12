@@ -7,23 +7,23 @@
                     <i class="fas fa-info-circle"></i>
                 </div>
                 <h3 id="alertModalTitle">اطلاع‌رسانی</h3>
-                <button class="alert-modal-close" onclick="closeAlertModal('cancel')">
-                    <i class="fas fa-times"></i>
+                <button type="button" class="alert-modal-close" aria-label="بستن" title="بستن" onclick="closeAlertModal('cancel')">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
             <div class="alert-modal-body">
                 <p id="alertModalMessage">پیام شما اینجا نمایش داده می‌شود</p>
             </div>
             <div class="alert-modal-footer">
-                <button id="alertModalConfirm" class="btn btn-primary" onclick="closeAlertModal('confirm')">
-                    تأیید
-                </button>
-                <button id="alertModalCancel" class="btn btn-secondary" onclick="closeAlertModal('cancel')" style="display: none;">
-                    انصراف
-                </button>
-                <button id="alertModalSecondaryConfirm" class="btn btn-danger" onclick="closeAlertModal('secondary')" style="display: none;">
-                    اقدام اضافی
-                </button>
+                @if(request()->is('admin*'))
+                    <button type="button" id="alertModalConfirm" class="btn btn-primary admin-icon-button admin-icon-button--primary" aria-label="تأیید" title="تأیید" onclick="closeAlertModal('confirm')"><i class="fas fa-check" aria-hidden="true"></i><span class="admin-modal-button-label">تأیید</span></button>
+                    <button type="button" id="alertModalCancel" class="btn btn-secondary admin-icon-button" aria-label="انصراف" title="انصراف" onclick="closeAlertModal('cancel')" style="display: none;"><i class="fas fa-xmark" aria-hidden="true"></i><span class="admin-modal-button-label">انصراف</span></button>
+                    <button type="button" id="alertModalSecondaryConfirm" class="btn btn-danger admin-icon-button admin-icon-button--danger" aria-label="اقدام اضافی" title="اقدام اضافی" onclick="closeAlertModal('secondary')" style="display: none;"><i class="fas fa-bolt" aria-hidden="true"></i><span class="admin-modal-button-label">اقدام اضافی</span></button>
+                @else
+                    <button id="alertModalConfirm" class="btn btn-primary" onclick="closeAlertModal('confirm')">تأیید</button>
+                    <button id="alertModalCancel" class="btn btn-secondary" onclick="closeAlertModal('cancel')" style="display: none;">انصراف</button>
+                    <button id="alertModalSecondaryConfirm" class="btn btn-danger" onclick="closeAlertModal('secondary')" style="display: none;">اقدام اضافی</button>
+                @endif
             </div>
         </div>
     </div>
@@ -278,9 +278,9 @@ function showAlertModal(options = {}) {
     // Set modal content
     document.getElementById('alertModalTitle').textContent = title;
     document.getElementById('alertModalMessage').textContent = message;
-    document.getElementById('alertModalConfirm').textContent = confirmText;
-    document.getElementById('alertModalCancel').textContent = cancelText;
-    document.getElementById('alertModalSecondaryConfirm').textContent = secondaryConfirmText || 'اقدام اضافی';
+    setAlertModalButtonLabel('alertModalConfirm', confirmText);
+    setAlertModalButtonLabel('alertModalCancel', cancelText);
+    setAlertModalButtonLabel('alertModalSecondaryConfirm', secondaryConfirmText || 'اقدام اضافی');
 
     // Set icon and styling based on type
     const iconElement = document.getElementById('alertModalIcon');
@@ -331,6 +331,20 @@ function showAlertModal(options = {}) {
     setTimeout(() => {
         document.getElementById('alertModalConfirm').focus();
     }, 300);
+}
+
+function setAlertModalButtonLabel(buttonId, label) {
+    const button = document.getElementById(buttonId);
+    const hiddenLabel = button.querySelector('.admin-modal-button-label');
+
+    if (hiddenLabel) {
+        hiddenLabel.textContent = label;
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        return;
+    }
+
+    button.textContent = label;
 }
 
 function closeAlertModal(which = 'confirm') {

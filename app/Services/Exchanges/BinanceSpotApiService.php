@@ -277,7 +277,7 @@ class BinanceSpotApiService implements ExchangeApiServiceInterface
         throw new \Exception('این سرویس فقط برای معاملات نقدی است. برای معاملات آتی از BinanceApiService استفاده کنید.');
     }
 
-    public function switchPositionMode(bool $hedgeMode): array
+    public function switchPositionMode(bool $hedgeMode, ?string $symbol = null): array
     {
         throw new \Exception('این سرویس فقط برای معاملات نقدی است. برای معاملات آتی از BinanceApiService استفاده کنید.');
     }

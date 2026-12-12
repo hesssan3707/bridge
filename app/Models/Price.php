@@ -12,7 +12,11 @@ class Price extends Model
     protected $fillable = [
         'market',
         'timeframe',
+        'source',
         'price',
+        'open',
+        'high',
+        'low',
         'timestamp',
     ];
 

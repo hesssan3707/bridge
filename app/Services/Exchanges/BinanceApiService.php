@@ -167,7 +167,7 @@ class BinanceApiService implements ExchangeApiServiceInterface
         return $this->createOrder($orderParams);
     }
 
-    public function switchPositionMode(bool $hedgeMode): array
+    public function switchPositionMode(bool $hedgeMode, ?string $symbol = null): array
     {
         $result = $this->sendRequest('post', '/fapi/v1/positionSide/dual', [
             'dualSidePosition' => $hedgeMode ? 'true' : 'false'

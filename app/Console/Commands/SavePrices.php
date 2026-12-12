@@ -7,7 +7,8 @@ use App\Models\Price;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
-use GuzzleHttp\Client;
+use App\Services\Exchanges\BybitApiService;
+use App\Models\ManagedMarket;
 
 class SavePrices extends Command
 {
@@ -23,111 +24,78 @@ class SavePrices extends Command
      *
      * @var string
      */
-    protected $description = 'Save k-line prices for a list of markets from Binance.';
+    protected $description = 'Fetch Bybit 1-minute k-lines and derive higher timeframes.';
 
     /**
      * Execute the console command.
      */
     public function handle()
     {
-        $this->info('Starting to save k-line prices from Binance...');
+        $this->info('Fetching Bybit 1-minute k-lines for active markets in two 30-second cycles...');
 
-        $markets = [
-            'BTCUSDT', 'ETHUSDT', 'CAKEUSDT', 'ATOMUSDT', 'SOLUSDT', 'ADAUSDT',
-            'DOTUSDT', 'DOGEUSDT', 'XRPUSDT', 'LTCUSDT', 'LINKUSDT'
-        ];
+        $markets = ManagedMarket::activeSymbols();
+        if ($markets === []) {
+            $this->warn('No active markets are configured; no Bybit k-lines were requested.');
+        }
+        $bybit = new BybitApiService();
+        $commandStartedAt = microtime(true);
 
-        $timeframes = ['5m', '15m', '1h', '4h', '1d'];
-        $inactiveMarkets = ['AAVEUSDT', 'AVAXUSDT', 'FTMUSDT', 'NEARUSDT','UNIUSDT','SHIBUSDT'];
-        $inactiveTimeframes = ['1m'];
+        for ($cycle = 0; $cycle < ($markets === [] ? 0 : 2); $cycle++) {
+            $this->info('K-line batch ' . ($cycle + 1) . '/2');
+            try {
+                $batchResults = $bybit->getKlinesForSymbols($markets, '1m', 30);
+            } catch (\Throwable $exception) {
+                $message = 'Bybit k-line batch failed: ' . $exception->getMessage();
+                $this->error($message);
+                Log::error($message);
+                $batchResults = [];
+            }
 
-        // Fetch latest timestamps for all markets and timeframes at once
-        $this->info('Fetching latest timestamps for all markets...');
-        $latestTimestamps = Price::select('market', 'timeframe', DB::raw('MAX(timestamp) as max_timestamp'))
-            ->whereIn('market', $markets)
-            ->whereIn('timeframe', $timeframes)
-            ->groupBy('market', 'timeframe')
-            ->get()
-            ->keyBy(function ($item) {
-                return $item->market . '-' . $item->timeframe;
-            });
-        $this->info('Finished fetching latest timestamps.');
+            foreach ($markets as $market) {
+                $klineData = $batchResults[$market] ?? [];
+                if (isset($klineData['_error'])) {
+                    $message = "Failed to fetch 1-minute k-lines for {$market}: {$klineData['_error']}";
+                    $this->error($message);
+                    Log::error($message);
+                    continue;
+                }
 
-        foreach ($markets as $market) {
-            foreach ($timeframes as $timeframe) {
-                DB::beginTransaction();
+                $klines = array_values(array_filter($klineData['list'] ?? [], static function ($kline) {
+                    return is_array($kline) && isset($kline[0], $kline[1], $kline[2], $kline[3], $kline[4]);
+                }));
+                usort($klines, static fn ($left, $right) => (int) $left[0] <=> (int) $right[0]);
+                if ($klines === []) {
+                    continue;
+                }
+
                 try {
-                    $key = $market . '-' . $timeframe;
-                    $latestPrice = $latestTimestamps->get($key);
-                    $startTime = null;
-                    if ($latestPrice) {
-                        $startTime = Carbon::parse($latestPrice->max_timestamp)->getTimestamp() * 1000 + 1;
-                    }
+                    $minuteTimestamps = array_map(
+                        static fn (array $kline): int => intdiv((int) $kline[0], 1000),
+                        $klines
+                    );
+                    DB::transaction(function () use ($market, $klines, $minuteTimestamps): void {
+                        $this->saveMinuteKlines($market, $klines);
+                        $this->rebuildDerivedCandles($market, $minuteTimestamps);
+                    }, 5);
+                } catch (\Throwable $exception) {
+                    $message = "Failed to save or aggregate Bybit k-lines for {$market}: {$exception->getMessage()}";
+                    $this->error($message);
+                    Log::error($message);
+                }
+            }
 
-                    $this->info("Fetching k-lines for {$market} on timeframe {$timeframe}...");
-                    $klineData = $this->getKlines($market, $timeframe, 50, $startTime);
-
-                    if (!$klineData['success']) {
-                        throw new \Exception($klineData['message']);
-                    }
-
-                    $pricesToInsert = [];
-                    foreach ($klineData['klines'] as $kline) {
-                        $pricesToInsert[] = [
-                            'market' => $market,
-                            'timeframe' => $timeframe,
-                            'price' => $kline[4], // Close price
-                            'timestamp' => Carbon::createFromTimestampMs($kline[0]),
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ];
-                    }
-
-                    if (!empty($pricesToInsert)) {
-                        Price::insert($pricesToInsert);
-                        $this->info("Saved " . count($pricesToInsert) . " new k-line prices for {$market} on timeframe {$timeframe}.");
-                    }
-
-                    // Prune old records, keeping the last 50
-                    $idsToKeep = Price::where('market', $market)
-                        ->where('timeframe', $timeframe)
-                        ->orderBy('timestamp', 'desc')
-                        ->take(50)
-                        ->pluck('id');
-
-                    Price::where('market', $market)
-                        ->where('timeframe', $timeframe)
-                        ->whereNotIn('id', $idsToKeep)
-                        ->delete();
-
-                    $this->info("Pruned old records for {$market} on timeframe {$timeframe}.");
-
-                    DB::commit();
-
-                } catch (\Exception $e) {
-                    DB::rollBack();
-                    $errorMessage = "Failed to process {$market} on timeframe {$timeframe}: {$e->getMessage()}";
-                    // Check if the exception message contains JSON, which might be the case for API errors
-                    $decodedMessage = json_decode($e->getMessage(), true);
-                    if (json_last_error() === JSON_ERROR_NONE && is_array($decodedMessage)) {
-                        // If it's a JSON error from our service, log the details
-                        $errorMessage .= " | Details: " . print_r($decodedMessage, true);
-                    }
-                    $this->error($errorMessage);
-                    Log::error($errorMessage);
+            if ($cycle < 1) {
+                $nextCycleAt = $commandStartedAt + (($cycle + 1) * 30);
+                $sleepMicroseconds = (int) (($nextCycleAt - microtime(true)) * 1_000_000);
+                if ($sleepMicroseconds > 0) {
+                    usleep($sleepMicroseconds);
                 }
             }
         }
 
-        $this->info('Finished saving k-line prices.');
+        $this->info('Finished saving and aggregating Bybit k-lines.');
 
-        // Clean up old price records
-        // IMPORTANT: We use a conservative cleanup strategy to ensure we always have at least 50 records per timeframe.
-        // We delete records older than 60 days to be safe, assuming 60 days > 50 daily records.
-        // This is a simple, high-level cleanup to prevent infinite table growth.
-        // The per-market logic inside the loop (lines 91-101) already handles keeping strictly the last 50 records.
-        // This global cleanup is just a failsafe for orphaned records.
-        
+        // Retain enough 1-minute source data to rebuild daily candles while bounding table growth.
         $daysToKeep = 51; 
         $cutoffDate = Carbon::now()->subDays($daysToKeep);
 
@@ -139,40 +107,164 @@ class SavePrices extends Command
 
         return 0;
     }
-    private function getKlines(string $symbol, string $interval, int $limit = 50, ?int $startTime = null): array
-    {
-        try {
-            $query = [
-                'symbol' => $symbol,
-                'interval' => $interval,
-            ];
 
-            if ($startTime) {
-                $query['startTime'] = $startTime;
-            } else {
-                $query['limit'] = $limit;
+    /** Insert missing 1-minute candles and refresh the current or provisional bars. */
+    private function saveMinuteKlines(string $market, array $klines): void
+    {
+        $timestamps = array_map(
+            static fn (array $kline) => Carbon::createFromTimestampMs((int) $kline[0]),
+            $klines
+        );
+        $existingPrices = Price::where('market', $market)
+            ->where('timeframe', '1m')
+            ->whereIn('timestamp', $timestamps)
+            ->get()
+            ->keyBy(static fn (Price $price) => $price->timestamp->getTimestamp());
+
+        $latestTimestamp = (int) floor((int) $klines[count($klines) - 1][0] / 1000);
+        $pricesToInsert = [];
+        foreach ($klines as $kline) {
+            $timestamp = Carbon::createFromTimestampMs((int) $kline[0]);
+            $timestampKey = $timestamp->getTimestamp();
+            $values = [
+                'price' => (float) $kline[4],
+                'open' => (float) $kline[1],
+                'high' => (float) $kline[2],
+                'low' => (float) $kline[3],
+            ];
+            $existingPrice = $existingPrices->get($timestampKey);
+
+            if (!$existingPrice) {
+                $pricesToInsert[] = array_merge($values, [
+                    'market' => $market,
+                    'timeframe' => '1m',
+                    'source' => 'bybit-linear',
+                    'timestamp' => $timestamp,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                continue;
             }
 
-            $client = new Client([
-                'timeout' => 30,
-                'base_uri' => 'https://api.binance.com',
-            ]);
-            $response = $client->get('/api/v3/klines', [
-                'query' => $query
-            ]);
+            if (
+                $existingPrice->open === null
+                || $existingPrice->high === null
+                || $existingPrice->low === null
+                || $existingPrice->source !== 'bybit-linear'
+                || $timestampKey >= ($latestTimestamp - 60)
+            ) {
+                $existingPrice->fill(array_merge($values, ['source' => 'bybit-linear']));
+                $existingPrice->save();
+            }
+        }
 
-            $data = json_decode($response->getBody(), true);
+        if ($pricesToInsert !== []) {
+            Price::insert($pricesToInsert);
+        }
 
-            return [
-                'success' => true,
-                'klines' => $data,
-            ];
-        } catch (\Exception $e) {
-            Log::error('Binance get klines failed: ' . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'Failed to get klines: ' . $e->getMessage(),
-            ];
+    }
+
+    /**
+     * Rebuild affected higher-timeframe candles from 1-minute Bybit data.
+     * Incomplete buckets can update an existing exchange candle while their 1-minute history fills in.
+     */
+    private function rebuildDerivedCandles(string $market, array $minuteTimestamps): void
+    {
+        $timeframes = [
+            '5m' => 300,
+            '15m' => 900,
+            '1h' => 3600,
+            '4h' => 14400,
+            '1d' => 86400,
+        ];
+        $buckets = [];
+
+        foreach ($minuteTimestamps as $minuteTimestamp) {
+            foreach ($timeframes as $timeframe => $duration) {
+                $bucketStart = intdiv($minuteTimestamp, $duration) * $duration;
+                $buckets[$timeframe . ':' . $bucketStart] = [
+                    'timeframe' => $timeframe,
+                    'duration' => $duration,
+                    'start' => $bucketStart,
+                ];
+            }
+        }
+
+        foreach ($buckets as $bucket) {
+            $timeframe = $bucket['timeframe'];
+            $duration = $bucket['duration'];
+            $bucketStart = $bucket['start'];
+            $bucketEnd = $bucketStart + $duration;
+            $bucketTimestamp = Carbon::createFromTimestamp($bucketStart);
+            $minuteRows = Price::where('market', $market)
+                ->where('timeframe', '1m')
+                ->whereIn('source', ['bybit-linear', 'bybit-ticker'])
+                ->where('timestamp', '>=', Carbon::createFromTimestamp($bucketStart))
+                ->where('timestamp', '<', Carbon::createFromTimestamp($bucketEnd))
+                ->orderBy('timestamp')
+                ->get(['timestamp', 'open', 'high', 'low', 'price']);
+
+            if ($minuteRows->isEmpty()) {
+                continue;
+            }
+
+            $nowMinute = intdiv(time(), 60) * 60;
+            $expectedLastMinute = min($nowMinute, $bucketEnd - 60);
+            $expectedCount = $expectedLastMinute >= $bucketStart
+                ? intdiv($expectedLastMinute - $bucketStart, 60) + 1
+                : 0;
+            $firstMinute = $minuteRows->first()->timestamp->getTimestamp();
+            $lastMinute = $minuteRows->last()->timestamp->getTimestamp();
+            $hasContinuousCoverage = $expectedCount > 0
+                && $firstMinute === $bucketStart
+                && $lastMinute === $expectedLastMinute
+                && $minuteRows->count() === $expectedCount;
+
+            $existingCandle = Price::where('market', $market)
+                ->where('timeframe', $timeframe)
+                ->where('timestamp', $bucketTimestamp)
+                ->first();
+
+            if ($hasContinuousCoverage) {
+                $values = [
+                    'open' => (float) $minuteRows->first()->open,
+                    'high' => (float) $minuteRows->max('high'),
+                    'low' => (float) $minuteRows->min('low'),
+                    'price' => (float) $minuteRows->last()->price,
+                    'source' => 'derived-1m',
+                ];
+            } else {
+                $existingHigh = $existingCandle && $existingCandle->high !== null
+                    ? (float) $existingCandle->high
+                    : (float) $minuteRows->max('high');
+                $existingLow = $existingCandle && $existingCandle->low !== null
+                    ? (float) $existingCandle->low
+                    : (float) $minuteRows->min('low');
+                $values = [
+                    'open' => $firstMinute === $bucketStart || !$existingCandle || $existingCandle->open === null
+                        ? (float) $minuteRows->first()->open
+                        : (float) $existingCandle->open,
+                    'high' => max($existingHigh, (float) $minuteRows->max('high')),
+                    'low' => min($existingLow, (float) $minuteRows->min('low')),
+                    'price' => $lastMinute === $expectedLastMinute
+                        ? (float) $minuteRows->last()->price
+                        : ($existingCandle && $existingCandle->price !== null
+                            ? (float) $existingCandle->price
+                            : (float) $minuteRows->last()->price),
+                    'source' => 'derived-1m',
+                ];
+            }
+
+            if ($existingCandle) {
+                $existingCandle->fill($values);
+                $existingCandle->save();
+            } else {
+                Price::create(array_merge($values, [
+                    'market' => $market,
+                    'timeframe' => $timeframe,
+                    'timestamp' => $bucketTimestamp,
+                ]));
+            }
         }
     }
 }

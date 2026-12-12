@@ -87,7 +87,7 @@
     }
     
     .table-container {
-        overflow-x: auto;
+        overflow-x: hidden;
         border-radius: 15px;
         background: white;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
@@ -296,7 +296,7 @@
         table {
             display: block;
             width: 100%;
-            overflow-x: auto;
+            overflow-x: hidden;
             white-space: nowrap;
         }
 
@@ -405,17 +405,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <div class="admin-nav">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </div>
-    </div>
+    @include('admin.partials.navigation')
 
     @if(isset($users) && $users->count() > 0)
     <div class="stats-card">
@@ -441,12 +431,15 @@
     <div class="content-card">
         @if($users->count() > 0)
             <div class="table-container">
-                <table>
+                <table class="admin-table admin-table--users">
+                    <colgroup>
+                        <col style="width: 16%"><col style="width: 28%"><col style="width: 18%">
+                        <col style="width: 18%"><col style="width: 10%"><col style="width: 10%">
+                    </colgroup>
                     <thead>
                         <tr>
                             <th>نام کاربری</th>
                             <th>ایمیل</th>
-                            <th>وضعیت</th>
                             <th>تاریخ ثبت‌نام</th>
                             <th>فعال‌شده در</th>
                             <th>فعال‌شده توسط</th>
@@ -458,33 +451,29 @@
                         <tr>
                             <td data-label="نام کاربری">{{ $user->username }}</td>
                             <td data-label="ایمیل">{{ $user->email }}</td>
-                            <td data-label="وضعیت">
-                                <span class="status-badge {{ $user->is_active ? 'status-active' : 'status-inactive' }}">
-                                    {{ $user->is_active ? 'فعال' : 'غیرفعال' }}
-                                </span>
-                            </td>
                             <td data-label="تاریخ ثبت‌نام">{{ $user->created_at->format('Y-m-d H:i') }}</td>
                             <td data-label="فعال‌شده در">{{ $user->activated_at ? $user->activated_at->format('Y-m-d H:i') : '-' }}</td>
                             <td data-label="فعال‌شده توسط">{{ $user->activatedBy ? $user->activatedBy->username : '-' }}</td>
                             <td data-label="عملیات">
+                                <div class="admin-actions">
                                 @if($user->is_active)
                                     @if($user->id !== auth()->id())
                                         <form method="POST" action="{{ route('admin.deactivate-user', $user) }}" style="display: inline;" id="deactivate-form-{{ $user->id }}">
                                             @csrf
-                                            <button type="button" class="btn btn-warning"
-                                                    onclick="confirmDeactivateUser({{ $user->id }})">
-                                                غیرفعال‌سازی
+                                            <button type="button" role="switch" aria-checked="true" class="admin-switch is-on" aria-label="غیرفعال‌کردن کاربر {{ $user->username }}" title="غیرفعال‌کردن کاربر {{ $user->username }}" onclick="confirmDeactivateUser({{ $user->id }})">
+                                                <span class="admin-switch__thumb"></span>
                                             </button>
                                         </form>
                                     @else
-                                        <span style="color: #999; font-size: 11px;">حساب شما</span>
+                                        <button type="button" role="switch" aria-checked="true" class="admin-switch is-on" aria-label="حساب شما فعال است" title="حساب شما فعال است" disabled>
+                                            <span class="admin-switch__thumb"></span>
+                                        </button>
                                     @endif
                                 @else
                                     <form method="POST" action="{{ route('admin.activate-user', $user) }}" style="display: inline;" id="activate-form-{{ $user->id }}">
                                         @csrf
-                                        <button type="button" class="btn btn-success"
-                                                onclick="confirmActivateUser({{ $user->id }})">
-                                            فعال‌سازی
+                                        <button type="button" role="switch" aria-checked="false" class="admin-switch" aria-label="فعال‌کردن کاربر {{ $user->username }}" title="فعال‌کردن کاربر {{ $user->username }}" onclick="confirmActivateUser({{ $user->id }})">
+                                            <span class="admin-switch__thumb"></span>
                                         </button>
                                     </form>
                                 @endif
@@ -493,12 +482,12 @@
                                     <form method="POST" action="{{ route('admin.delete-user', $user) }}" style="display: inline;" id="delete-form-{{ $user->id }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="button" class="btn btn-danger"
-                                                onclick="confirmDeleteUser({{ $user->id }})">
-                                            حذف
+                                        <button type="button" class="admin-icon-button admin-icon-button--danger" aria-label="حذف کاربر {{ $user->username }}" title="حذف کاربر" onclick="confirmDeleteUser({{ $user->id }})">
+                                            <i class="fas fa-trash" aria-hidden="true"></i>
                                         </button>
                                     </form>
                                 @endif
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -510,9 +499,7 @@
                 {{ $users->links() }}
             </div>
         @else
-            <div class="empty-state">
-                <h3>کاربری وجود ندارد</h3>
-            </div>
+            <div class="admin-empty-state">داده‌ای وجود ندارد</div>
         @endif
     </div>
 </div>

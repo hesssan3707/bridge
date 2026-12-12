@@ -11,18 +11,72 @@
         max-width: 1200px;
         margin: auto;
     }
-    .tradingview-container {
-        flex: 1;
-        min-width: 300px;
-    }
     .form-container {
         flex: 1;
         min-width: 300px;
-        max-width: 800px; /* Adjusted for wider form */
-        margin: auto; /* Center the form container */
+        max-width: 800px;
+        margin: auto;
     }
-    .tradingview-container {
+    .market-chart-container {
+        flex: 1;
+        min-width: 300px;
         margin-bottom: 20px; /* Space between chart and form fields */
+    }
+    .market-chart-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+        color: #e2e8f0;
+    }
+    .market-chart-status {
+        display: inline-block;
+        margin-inline-start: 10px;
+        color: #94a3b8;
+        font-size: 12px;
+    }
+    .market-chart-timeframes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .market-chart-timeframes button {
+        padding: 5px 10px;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        background: #172033;
+        color: #cbd5e1;
+        cursor: pointer;
+        font-size: 12px;
+    }
+    .market-chart-timeframes button:hover,
+    .market-chart-timeframes button.active {
+        border-color: #38bdf8;
+        background: #0c4a6e;
+        color: #f8fafc;
+    }
+    #market-candlestick-chart {
+        width: 100%;
+        height: 400px;
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid #263449;
+        border-radius: 8px;
+        background: #0f172a;
+    }
+    .market-chart-empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100px;
+        padding: 16px;
+        color: #94a3b8;
+        text-align: center;
+    }
+    .market-chart-empty[hidden] {
+        display: none;
     }
     .container {
         width: 100%;
@@ -294,6 +348,9 @@
             max-width: 100%;
             padding-inline: 16px;
         }
+        #market-candlestick-chart {
+            height: 320px;
+        }
     }
     @keyframes goalsFadeIn {
         from { opacity: 0; }
@@ -326,54 +383,20 @@
             @endif
         @endif
     </div>
-    <div class="tradingview-container">
-        <!-- TradingView Widget BEGIN -->
-        <div class="tradingview-widget-container">
-          <div id="tradingview_12345"></div>
-          <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const symbolSelect = document.getElementById('symbol');
-                let exchangeName = "{{ $user['currentExchange']['exchange_name'] ?? 'BINANCE' }}".toUpperCase();
-
-                function updateTradingViewWidget(symbol) {
-                    if (!symbol) return;
-                    // Append ".P" for perpetual futures contracts
-                    const tradingViewSymbol = `${exchangeName}:${symbol}.P`;
-                    const defaultInterval = "{{ isset($tvDefaultInterval) ? $tvDefaultInterval : '5' }}";
-                    new TradingView.widget({
-                        "width": "100%",
-                        "height": 400,
-                        "symbol": tradingViewSymbol,
-                        "interval": defaultInterval,
-                        "timezone": "Etc/UTC",
-                        "theme": "dark",
-                        "style": "1",
-                        "locale": "en",
-                        "toolbar_bg": "#f1f3f6",
-                        "enable_publishing": false,
-                        "allow_symbol_change": false,
-                        "hide_side_toolbar": true,
-                        "container_id": "tradingview_12345"
-                    });
-                }
-
-                if (symbolSelect) {
-                    symbolSelect.addEventListener('change', function () {
-                        updateTradingViewWidget(this.value);
-                    });
-                    // Initial load
-                    updateTradingViewWidget(symbolSelect.value);
-                } else {
-                    const selectedMarket = "{{ $selectedMarket ?? '' }}";
-                    if (selectedMarket) {
-                        updateTradingViewWidget(selectedMarket);
-                    }
-                }
-            });
-        </script>
+    <div class="market-chart-container">
+        <div class="market-chart-toolbar">
+            <div>
+                <strong id="market-chart-symbol">{{ $currentSymbol }}</strong>
+                <span id="market-chart-status" class="market-chart-status" role="status" aria-live="polite"></span>
+            </div>
+            <div id="market-chart-timeframes" class="market-chart-timeframes" role="group" aria-label="بازه زمانی نمودار"></div>
         </div>
-        <!-- TradingView Widget END -->
+        <div
+            id="market-candlestick-chart"
+            data-endpoint="{{ route('futures.market-chart-data') }}"
+            data-default-interval="{{ $tvDefaultInterval ?? '5' }}"
+        ></div>
+        <div id="market-chart-empty" class="market-chart-empty" hidden></div>
     </div>
 
     @include('partials.exchange-access-check')
@@ -531,6 +554,10 @@
     <form action="{{ route('futures.order.store') }}" method="POST" id="order-form">
         @csrf
 
+        @if(empty($availableMarkets))
+            <div class="alert alert-warning" role="status">در حال حاضر هیچ بازار فعالی برای ثبت سفارش وجود ندارد. از مدیر بخواهید بازارها را فعال کند.</div>
+        @endif
+
         @if(isset($user) && $user->future_strict_mode)
             {{-- For strict mode users, show selected market as read-only --}}
             @if($selectedMarket)
@@ -547,7 +574,7 @@
                 <select id="symbol" name="symbol" required>
                     <option value="">انتخاب بازار...</option>
                     @foreach($availableMarkets as $market)
-                        <option value="{{ $market }}" {{ old('symbol', 'BTCUSDT') == $market ? 'selected' : '' }}>
+                        <option value="{{ $market }}" {{ old('symbol', $currentSymbol) == $market ? 'selected' : '' }}>
                             {{ $market }}
                         </option>
                     @endforeach
@@ -651,6 +678,196 @@
 @include('partials.alert-modal')
 
 @push('scripts')
+<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+(function () {
+    const chartElement = document.getElementById('market-candlestick-chart');
+    if (!chartElement) return;
+
+    const statusElement = document.getElementById('market-chart-status');
+    if (!window.LightweightCharts) {
+        statusElement.textContent = 'کتابخانهٔ نمودار بارگذاری نشد.';
+        return;
+    }
+    const symbolElement = document.getElementById('market-chart-symbol');
+    const timeframeElement = document.getElementById('market-chart-timeframes');
+    const emptyElement = document.getElementById('market-chart-empty');
+    const symbolField = document.querySelector('#order-form [name="symbol"]');
+    const endpoint = chartElement.dataset.endpoint;
+    const intervalMap = { '1': '1m', '5': '5m', '15': '15m', '60': '1h', '240': '4h', 'D': '1d' };
+    const defaultTimeframe = intervalMap[chartElement.dataset.defaultInterval] || '5m';
+    let activeTimeframe = defaultTimeframe;
+    let requestNumber = 0;
+    let shouldFitContent = true;
+    let renderedSeriesKey = null;
+    let latestCandleTime = null;
+
+    const chart = LightweightCharts.createChart(chartElement, {
+        width: chartElement.clientWidth,
+        height: chartElement.clientHeight,
+        layout: {
+            background: { type: 'solid', color: '#0f172a' },
+            textColor: '#cbd5e1'
+        },
+        grid: {
+            vertLines: { color: '#1e293b' },
+            horzLines: { color: '#1e293b' }
+        },
+        rightPriceScale: { borderColor: '#334155', scaleMargins: { top: 0.1, bottom: 0.1 } },
+        timeScale: {
+            borderColor: '#334155',
+            timeVisible: true,
+            secondsVisible: false,
+            barSpacing: 6,
+            shiftVisibleRangeOnNewBar: false
+        },
+        localization: { locale: 'en-US' }
+    });
+    const candleSeries = chart.addCandlestickSeries({
+        upColor: '#22c55e',
+        downColor: '#ef4444',
+        borderUpColor: '#22c55e',
+        borderDownColor: '#ef4444',
+        wickUpColor: '#22c55e',
+        wickDownColor: '#ef4444'
+    });
+
+    function currentSymbol() {
+        return symbolField ? symbolField.value.trim().toUpperCase() : '';
+    }
+
+    function renderTimeframes(timeframes) {
+        const renderedTimeframes = Array.from(timeframeElement.querySelectorAll('button'))
+            .map(function (button) { return button.dataset.timeframe; });
+
+        if (JSON.stringify(renderedTimeframes) !== JSON.stringify(timeframes)) {
+            timeframeElement.replaceChildren();
+            timeframes.forEach(function (timeframe) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = timeframe;
+                button.dataset.timeframe = timeframe;
+                button.addEventListener('click', function () {
+                    if (activeTimeframe === timeframe) return;
+                    activeTimeframe = timeframe;
+                    shouldFitContent = true;
+                    renderTimeframes(timeframes);
+                    refreshChart();
+                });
+                timeframeElement.appendChild(button);
+            });
+        }
+
+        timeframeElement.querySelectorAll('button').forEach(function (button) {
+            const selected = button.dataset.timeframe === activeTimeframe;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+    }
+
+    async function refreshChart() {
+        const symbol = currentSymbol();
+        if (!symbol) {
+            statusElement.textContent = 'بازاری برای نمایش انتخاب نشده است.';
+            return;
+        }
+
+        const thisRequest = ++requestNumber;
+        const params = new URLSearchParams({ symbol: symbol, timeframe: activeTimeframe || defaultTimeframe });
+
+        try {
+            const response = await fetch(endpoint + '?' + params.toString(), {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error('Chart request failed');
+
+            const result = await response.json();
+            if (thisRequest !== requestNumber || currentSymbol() !== symbol) return;
+            if (!result.success) throw new Error(result.message || 'Chart data unavailable');
+
+            const data = result.data || {};
+            const timeframes = Array.isArray(data.timeframes) ? data.timeframes : [];
+            if (data.timeframe) activeTimeframe = data.timeframe;
+            renderTimeframes(timeframes);
+            symbolElement.textContent = data.market || symbol;
+
+            const candles = (Array.isArray(data.candles) ? data.candles : []).map(function (candle) {
+                return {
+                    time: Number(candle.time),
+                    open: Number(candle.open),
+                    high: Number(candle.high),
+                    low: Number(candle.low),
+                    close: Number(candle.close)
+                };
+            }).filter(function (candle) {
+                return Number.isFinite(candle.time)
+                    && Number.isFinite(candle.open)
+                    && Number.isFinite(candle.high)
+                    && Number.isFinite(candle.low)
+                    && Number.isFinite(candle.close);
+            });
+
+            if (candles.length === 0) {
+                candleSeries.setData([]);
+                renderedSeriesKey = null;
+                latestCandleTime = null;
+                shouldFitContent = true;
+                emptyElement.textContent = 'برای این بازار و بازه، کندل ذخیره‌شده‌ای در پایگاه داده وجود ندارد.';
+                emptyElement.hidden = false;
+                statusElement.textContent = 'داده‌ای موجود نیست';
+                return;
+            }
+
+            emptyElement.hidden = true;
+            const seriesKey = symbol + '|' + activeTimeframe;
+            const latestCandle = candles[candles.length - 1];
+            if (shouldFitContent || renderedSeriesKey !== seriesKey) {
+                candleSeries.priceScale().applyOptions({ autoScale: true });
+                candleSeries.setData(candles);
+                chart.timeScale().applyOptions({ barSpacing: 6 });
+                chart.timeScale().setVisibleLogicalRange({
+                    from: Math.max(0, candles.length - 140),
+                    to: candles.length + 8
+                });
+                shouldFitContent = false;
+                renderedSeriesKey = seriesKey;
+                latestCandleTime = latestCandle.time;
+            } else if (latestCandleTime === null || latestCandle.time >= latestCandleTime) {
+                candleSeries.update(latestCandle);
+                latestCandleTime = latestCandle.time;
+            }
+
+            statusElement.textContent = '';
+        } catch (error) {
+            if (thisRequest !== requestNumber) return;
+            statusElement.textContent = 'ارتباط با داده‌های نمودار برقرار نشد.';
+        }
+    }
+
+    if (symbolField) {
+        symbolField.addEventListener('change', function () {
+            shouldFitContent = true;
+            refreshChart();
+        });
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(function (entries) {
+            if (entries[0]) chart.applyOptions({ width: entries[0].contentRect.width });
+        }).observe(chartElement);
+    } else {
+        window.addEventListener('resize', function () {
+            chart.applyOptions({ width: chartElement.clientWidth });
+        });
+    }
+
+    refreshChart();
+    window.setInterval(function () {
+        if (!document.hidden) refreshChart();
+    }, 5000);
+})();
+</script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const entry1Input = document.getElementById('entry1');

@@ -22,26 +22,21 @@
     .status-pending { background:#fff3cd; color:#664d03; }
     .status-rejected { background:#f8d7da; color:#842029; }
     .exchange-logo { width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; color:white; font-size:12px; margin-left:8px; }
-    @media (max-width: 768px) { .content-card { overflow-x:auto; } }
+    @media (max-width: 768px) { .content-card { overflow-x:hidden; } }
 </style>
 @endpush
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <div class="admin-nav" style="margin-top:10px;">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </div>
-    </div>
+    @include('admin.partials.navigation')
 
     <div class="content-card">
-        <table class="exchanges-table">
+        <div class="table-container">
+        <table class="exchanges-table admin-table admin-table--company-requests">
+            <colgroup>
+                <col style="width: 20%"><col style="width: 17%"><col style="width: 10%"><col style="width: 12%">
+                <col style="width: 12%"><col style="width: 13%"><col style="width: 16%">
+            </colgroup>
             <thead>
                 <tr>
                     <th>کاربر</th>
@@ -54,21 +49,24 @@
                 </tr>
             </thead>
             <tbody>
-            @foreach($requests as $req)
+            @forelse($requests as $req)
                 <tr>
-                    <td>{{ $req->user->name }} (ID: {{ $req->user->id }})</td>
-                    <td>
-                        <span>{{ $req->getExchangeDisplayNameAttribute() }}</span>
+                    <td data-label="کاربر">
+                        <span class="admin-cell-primary">{{ $req->user->name }}</span>
+                        <span class="admin-cell-tooltip-source" hidden>شناسه کاربر: {{ $req->user->id }}</span>
+                    </td>
+                    <td data-label="صرافی">
+                        <span class="admin-cell-primary">{{ $req->getExchangeDisplayNameAttribute() }}</span>
                         <span class="exchange-logo" style="background-color: {{ $req->exchange_color }};">{{ strtoupper(substr($req->exchange_name,0,2)) }}</span>
                     </td>
-                    <td>
+                    <td data-label="نوع حساب">
                         @if($req->account_type === 'demo')
                             <span class="badge badge-demo">دمو</span>
                         @else
                             <span class="badge badge-live">واقعی</span>
                         @endif
                     </td>
-                    <td>
+                    <td data-label="وضعیت">
                         @if($req->status === 'approved')
                             <span class="badge status-approved">تأیید شده</span>
                         @elseif($req->status === 'pending')
@@ -77,19 +75,23 @@
                             <span class="badge status-rejected">رد شده</span>
                         @endif
                     </td>
-                    <td>{{ optional($req->requested_at)->format('Y-m-d H:i') }}</td>
-                    <td>{{ optional($req->processed_at)->format('Y-m-d H:i') }}</td>
-                    <td>
+                    <td data-label="تاریخ ثبت">{{ optional($req->requested_at)->format('Y-m-d H:i') }}</td>
+                    <td data-label="تاریخ پردازش">{{ optional($req->processed_at)->format('Y-m-d H:i') }}</td>
+                    <td data-label="حساب اختصاص داده‌شده">
                         @if($req->assignedExchange)
-                            #{{ $req->assignedExchange->id }} - {{ $req->assignedExchange->exchange_display_name }}
+                            <span class="admin-cell-primary">{{ $req->assignedExchange->exchange_display_name }}</span>
+                            <span class="admin-cell-tooltip-source" hidden>شناسه حساب: #{{ $req->assignedExchange->id }}</span>
                         @else
                             —
                         @endif
                     </td>
                 </tr>
-            @endforeach
+            @empty
+                <tr><td class="admin-empty-state" colspan="7">داده‌ای وجود ندارد</td></tr>
+            @endforelse
             </tbody>
         </table>
+        </div>
         <div style="margin-top:12px;">
             {{ method_exists($requests, 'links') ? $requests->links() : '' }}
         </div>

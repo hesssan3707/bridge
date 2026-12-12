@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\FuturesController;
+use App\Http\Controllers\EconomicNewsController;
+use App\Http\Controllers\ThreeTrendLineController;
 use App\Http\Controllers\PeriodController;
 use App\Http\Controllers\MACDStrategyController;
 use App\Http\Controllers\StrategiesFundingController;
@@ -13,6 +15,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Admin\UserManagementController;
+use App\Http\Controllers\Admin\MarketManagementController;
 use App\Http\Controllers\ExchangeController;
 use App\Http\Controllers\WalletBalanceController;
 use App\Http\Controllers\TicketController;
@@ -69,6 +72,7 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
         Route::get('/orders/{order}/edit', [FuturesController::class, 'edit'])->name('order.edit');
         Route::get('/set-order', [FuturesController::class, 'create'])->name('order.create');
         Route::post('/set-order', [FuturesController::class, 'store'])->name('order.store');
+        Route::get('/market-chart-data', [FuturesController::class, 'marketChartData'])->name('market-chart-data');
         Route::put('/orders/{order}', [FuturesController::class, 'update'])->name('order.update');
         // Resend expired order within allowed window
         Route::post('/orders/{order}/resend', [FuturesController::class, 'resend'])->name('orders.resend');
@@ -114,6 +118,27 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
     Route::prefix('strategies')->name('strategies.')->group(function () {
         Route::get('/macd', [MACDStrategyController::class, 'index'])->name('macd');
         Route::get('/funding', [StrategiesFundingController::class, 'index'])->name('funding');
+        Route::get('/three-trend-lines', function () {
+            abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
+
+            return view('strategies.three-trend-lines');
+        })->name('three-trend-lines');
+        Route::get('/three-trend-lines/chart-data', function (\Illuminate\Http\Request $request) {
+            abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
+            $request->merge(['symbol' => 'ETHUSDT']);
+
+            return app(FuturesController::class)->marketChartData($request);
+        })->name('three-trend-lines.chart-data');
+        Route::get('/three-trend-lines/news', [EconomicNewsController::class, 'upcomingUsd'])
+            ->name('three-trend-lines.news');
+        Route::get('/three-trend-lines/lines', [ThreeTrendLineController::class, 'index'])
+            ->name('three-trend-lines.lines.index');
+        Route::post('/three-trend-lines/lines', [ThreeTrendLineController::class, 'store'])
+            ->name('three-trend-lines.lines.store');
+        Route::put('/three-trend-lines/lines/{trendLine}', [ThreeTrendLineController::class, 'update'])
+            ->name('three-trend-lines.lines.update');
+        Route::delete('/three-trend-lines/lines/{trendLine}', [ThreeTrendLineController::class, 'destroy'])
+            ->name('three-trend-lines.lines.destroy');
     });
 
     // Password Change Routes (requires authentication)
@@ -167,6 +192,11 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
 
     // Admin Routes (requires authentication and admin privileges)
     Route::prefix('admin')->middleware('admin')->group(function () {
+        Route::get('/markets', [MarketManagementController::class, 'index'])->name('admin.markets');
+        Route::post('/markets', [MarketManagementController::class, 'store'])->name('admin.markets.store');
+        Route::patch('/markets/{market}/toggle', [MarketManagementController::class, 'toggle'])->name('admin.markets.toggle');
+        Route::delete('/markets/{market}', [MarketManagementController::class, 'destroy'])->name('admin.markets.destroy');
+
         // Tickets Management
         Route::get('/tickets', [AdminTicketController::class, 'index'])->name('admin.tickets');
         Route::post('/tickets/{ticket}/reply', [AdminTicketController::class, 'reply'])->name('admin.tickets.reply');

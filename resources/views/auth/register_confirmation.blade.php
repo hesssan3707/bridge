@@ -27,7 +27,7 @@
             padding: 20px;
             background-image:
                 linear-gradient(rgba(2,6,23,0.55), rgba(2,6,23,0.55)),
-                url("{{ asset('public/images/auth-background2.png') }}");
+                url("{{ asset('images/auth-background2.webp') }}");
             background-attachment: fixed;
             background-size: cover;
             background-position: center;
@@ -156,7 +156,7 @@
         @csrf
         <div class="form-group">
             <label for="code">کد تایید ارسال شده به ایمیل</label>
-            <input id="code" type="text" name="code" maxlength="5" pattern="\d{5}" required autofocus>
+            <input id="code" type="text" name="code" maxlength="{{ app()->environment('local') ? 4 : 5 }}" pattern="{{ app()->environment('local') ? '[0-9]{4}' : '[0-9]{5}' }}" required autofocus>
         </div>
         <button type="submit">تایید و تکمیل ثبت نام</button>
     </form>

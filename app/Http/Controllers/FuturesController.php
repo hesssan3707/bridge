@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Price;
 use App\Models\Trade;
 use App\Models\UserBan;
 use App\Models\UserAccountSetting;
 use App\Models\FuturesFundingSnapshot;
+use App\Models\ManagedMarket;
 use App\Services\Exchanges\ExchangeFactory;
 use App\Services\Exchanges\ExchangeApiServiceInterface;
 use App\Traits\HandlesExchangeAccess;
 use App\Traits\ParsesExchangeErrors;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -290,24 +293,21 @@ class FuturesController extends Controller
         $exchangeStatus = $this->checkActiveExchange();
 
         $user = auth()->user();
-        $availableMarkets = ['BTCUSDT', 'ETHUSDT', 'ADAUSDT', 'DOTUSDT', 'BNBUSDT', 'XRPUSDT', 'SOLUSDT', 'TRXUSDT', 'DOGEUSDT', 'LTCUSDT'];
-        $selectedMarket = null;
+        $availableMarkets = ManagedMarket::activeSymbols();
+        $selectedMarket = $user->future_strict_mode
+            && $user->selected_market
+            && in_array($user->selected_market, $availableMarkets, true)
+                ? $user->selected_market
+                : null;
         $marketPrice = '0'; // Default value in case of an error
 
         // Determine which symbol to use for price fetching
-        if ($user->future_strict_mode && $user->selected_market) {
-            // Strict mode: use user's selected market
-            $selectedMarket = $user->selected_market;
-            $symbol = $selectedMarket;
-        } else {
-            // Non-strict mode: use default market (first in list)
-            $symbol = $availableMarkets[0]; // Use BTCUSDT as default instead of ETHUSDT
-        }
+        $symbol = $selectedMarket ?? ($availableMarkets[0] ?? null);
 
         $marketRiskLevel = 'normal';
         $marketRiskMessage = null;
 
-        if ($exchangeStatus['hasActiveExchange']) {
+        if ($exchangeStatus['hasActiveExchange'] && $symbol !== null) {
             try {
                 $exchangeService = $this->getExchangeService();
                 $tickerInfo = $exchangeService->getTickerInfo($symbol);
@@ -493,19 +493,18 @@ class FuturesController extends Controller
                 ->withErrors(['msg' => 'تنها سفارش‌های در انتظار قابل ویرایش هستند.']);
         }
 
-        $availableMarkets = ['BTCUSDT', 'ETHUSDT', 'ADAUSDT', 'DOTUSDT', 'BNBUSDT', 'XRPUSDT', 'SOLUSDT', 'TRXUSDT', 'DOGEUSDT', 'LTCUSDT'];
-        $selectedMarket = null;
-        $symbol = $order->symbol;
-
-        if ($user->future_strict_mode && $user->selected_market) {
-            // Strict mode: enforce selected market
-            $selectedMarket = $user->selected_market;
-            $symbol = $selectedMarket;
-        }
+        $availableMarkets = ManagedMarket::activeSymbols();
+        $selectedMarket = $user->future_strict_mode
+            && $user->selected_market
+            && in_array($user->selected_market, $availableMarkets, true)
+                ? $user->selected_market
+                : null;
+        $symbol = $selectedMarket
+            ?? (in_array($order->symbol, $availableMarkets, true) ? $order->symbol : ($availableMarkets[0] ?? null));
 
         // Fetch market price for TradingView initialization (match create())
         $marketPrice = '0';
-        if ($exchangeStatus['hasActiveExchange']) {
+        if ($exchangeStatus['hasActiveExchange'] && $symbol !== null) {
             try {
                 $exchangeService = $this->getExchangeService();
                 $tickerInfo = $exchangeService->getTickerInfo($symbol);
@@ -637,7 +636,7 @@ class FuturesController extends Controller
         }
 
         $validated = $request->validate([
-            'symbol' => 'required|string|in:BTCUSDT,ETHUSDT,ADAUSDT,DOTUSDT,BNBUSDT,XRPUSDT,SOLUSDT,TRXUSDT,DOGEUSDT,LTCUSDT',
+            'symbol' => ['required', 'string', Rule::in(ManagedMarket::activeSymbols())],
             'entry1' => 'required|numeric',
             'entry2' => 'nullable|numeric',
             'tp'     => 'required|numeric',
@@ -1712,7 +1711,7 @@ class FuturesController extends Controller
             ], 401);
         }
 
-        $supportedMarkets = ['BTCUSDT', 'ETHUSDT', 'ADAUSDT', 'DOTUSDT', 'BNBUSDT', 'XRPUSDT', 'SOLUSDT', 'TRXUSDT', 'DOGEUSDT', 'LTCUSDT'];
+        $supportedMarkets = ManagedMarket::activeSymbols();
 
         if (!in_array($symbol, $supportedMarkets)) {
             return response()->json([
@@ -1886,6 +1885,90 @@ class FuturesController extends Controller
             'filterSymbols' => $symbolOptions,
             'initialHighlightOid' => $highlightOid,
         ]);
+    }
+
+    public function marketChartData(Request $request)
+    {
+        $validated = $request->validate([
+            'symbol' => ['required', 'string', 'regex:/^[A-Z0-9]{3,20}$/'],
+            'timeframe' => ['nullable', 'string', 'max:10'],
+        ]);
+
+        $symbol = strtoupper($validated['symbol']);
+        $candleQuery = Price::query()
+            ->where('market', $symbol)
+            ->whereNotNull('open')
+            ->whereNotNull('high')
+            ->whereNotNull('low');
+
+        $timeframes = (clone $candleQuery)->distinct()->pluck('timeframe')->all();
+        $timeframeSeconds = static function (string $timeframe): int {
+            if (preg_match('/^(\d+)([mhdw])$/i', $timeframe, $matches)) {
+                $unitSeconds = [
+                    'm' => 60,
+                    'h' => 3600,
+                    'd' => 86400,
+                    'w' => 604800,
+                ];
+
+                return (int) $matches[1] * $unitSeconds[strtolower($matches[2])];
+            }
+
+            return PHP_INT_MAX;
+        };
+
+        usort($timeframes, static function (string $left, string $right) use ($timeframeSeconds): int {
+            return [$timeframeSeconds($left), $left] <=> [$timeframeSeconds($right), $right];
+        });
+
+        if (empty($timeframes)) {
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'market' => $symbol,
+                    'timeframes' => [],
+                    'timeframe' => null,
+                    'candles' => [],
+                    'last_updated_at' => null,
+                ],
+                'message' => 'برای این بازار هنوز کندل ذخیره‌شده‌ای وجود ندارد.',
+            ])->header('Cache-Control', 'no-store');
+        }
+
+        $requestedTimeframe = $validated['timeframe'] ?? null;
+        $timeframe = in_array($requestedTimeframe, $timeframes, true)
+            ? $requestedTimeframe
+            : (in_array('5m', $timeframes, true) ? '5m' : $timeframes[0]);
+
+        $records = (clone $candleQuery)
+            ->where('timeframe', $timeframe)
+            ->orderByDesc('timestamp')
+            ->limit(500)
+            ->get(['timestamp', 'open', 'high', 'low', 'price', 'updated_at'])
+            ->reverse()
+            ->unique(static fn (Price $record) => $record->timestamp->getTimestamp())
+            ->values();
+
+        $candles = $records->map(static function (Price $record): array {
+            return [
+                'time' => $record->timestamp->getTimestamp(),
+                'open' => (float) $record->open,
+                'high' => (float) $record->high,
+                'low' => (float) $record->low,
+                'close' => (float) $record->price,
+            ];
+        })->all();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'market' => $symbol,
+                'timeframes' => $timeframes,
+                'timeframe' => $timeframe,
+                'candles' => $candles,
+                'last_updated_at' => $records->last()?->updated_at?->toIso8601String(),
+            ],
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -2259,6 +2342,35 @@ class FuturesController extends Controller
                             ];
                         }
                     }
+                }
+            } elseif ($name === 'lbank') {
+                $rows = is_array($raw) && isset($raw['list']) ? $raw['list'] : (array) $raw;
+                foreach ($rows as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    if (isset($row[0], $row[1], $row[2], $row[3], $row[4])) {
+                        $timestamp = (int) $row[0];
+                        $candles[] = [
+                            'time' => $timestamp > 1000000000000 ? (int) floor($timestamp / 1000) : $timestamp,
+                            'open' => (float) $row[1],
+                            'high' => (float) $row[2],
+                            'low' => (float) $row[3],
+                            'close' => (float) $row[4],
+                        ];
+                        continue;
+                    }
+                    $timestamp = (int) ($row['timestamp'] ?? $row['time'] ?? $row['openTime'] ?? $row['t'] ?? 0);
+                    if ($timestamp <= 0) {
+                        continue;
+                    }
+                    $candles[] = [
+                        'time' => $timestamp > 1000000000000 ? (int) floor($timestamp / 1000) : $timestamp,
+                        'open' => (float) ($row['open'] ?? $row['o'] ?? 0),
+                        'high' => (float) ($row['high'] ?? $row['h'] ?? 0),
+                        'low' => (float) ($row['low'] ?? $row['l'] ?? 0),
+                        'close' => (float) ($row['close'] ?? $row['c'] ?? 0),
+                    ];
                 }
             } else { // bingx
                 // Raw is ['data'] -> may be arrays: [openTime, open, high, low, close, volume]

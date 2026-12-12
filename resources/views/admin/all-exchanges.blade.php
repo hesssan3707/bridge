@@ -87,7 +87,7 @@
     }
     
     .table-container {
-        overflow-x: auto;
+        overflow-x: hidden;
         border-radius: 15px;
         background: white;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
@@ -336,7 +336,7 @@
         table {
             display: block;
             width: 100%;
-            overflow-x: auto;
+            overflow-x: hidden;
             white-space: nowrap;
         }
 
@@ -511,26 +511,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <nav class="admin-nav">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </nav>
-    </div>
-
-    @if($exchanges->count() > 0)
-        <div class="content-card" style="margin-bottom: 20px;">
-            <div style="text-align: center; padding: 20px;">
-                <h3 style="margin: 0; color: #2c3e50;">همه صرافی‌ها</h3>
-                <p style="margin: 10px 0 0 0; color: #6c757d;">{{ $exchanges->count() }} صرافی</p>
-            </div>
-        </div>
-    @endif
+    @include('admin.partials.navigation')
 
     @if(session('success'))
         <div class="alert alert-success">
@@ -549,12 +530,15 @@
     <div class="content-card">
         @if($exchanges->count() > 0)
             <div class="table-container">
-                <table>
+                <table class="admin-table admin-table--exchanges">
+                    <colgroup>
+                        <col style="width: 14%"><col style="width: 19%"><col style="width: 20%">
+                        <col style="width: 11%"><col style="width: 11%"><col style="width: 8%"><col style="width: 17%">
+                    </colgroup>
                     <thead>
                         <tr>
                             <th>صرافی</th>
                             <th>کاربر</th>
-                            <th>وضعیت</th>
                             <th>کلید API</th>
                             <th>تاریخ درخواست</th>
                             <th>فعال شده توسط</th>
@@ -570,48 +554,34 @@
                                     <div class="exchange-logo" style="background-color: {{ $exchange->exchange_color }}">
                                         {{ substr($exchange->exchange_display_name, 0, 2) }}
                                     </div>
-                                    <div>
-                                        {{ $exchange->exchange_display_name }}
+                                    <div class="exchange-primary">
+                                        <span class="admin-cell-primary">{{ $exchange->exchange_display_name }}</span>
                                         @if($exchange->is_default)
-                                            <span class="status-badge default-badge">پیش‌فرض</span>
+                                            <span class="status-badge default-badge admin-cell-tooltip-source" hidden>پیش‌فرض</span>
+                                        @endif
+                                        @if($exchange->status === 'pending')
+                                            <span class="status-badge status-pending admin-cell-tooltip-source" hidden>در انتظار</span>
+                                        @elseif($exchange->status === 'rejected')
+                                            <span class="status-badge status-rejected admin-cell-tooltip-source" hidden>رد شده</span>
+                                        @elseif($exchange->status === 'suspended')
+                                            <span class="status-badge status-suspended admin-cell-tooltip-source" hidden>تعلیق</span>
                                         @endif
                                     </div>
                                 </div>
                             </td>
                             <td data-label="کاربر">
                                 @if($exchange->user)
-                                    <div>{{ $exchange->user->email }}</div>
-                                    <small>({{ $exchange->user->username }})</small>
+                                    <span class="admin-cell-primary">{{ $exchange->user->email }}</span>
+                                    <span class="admin-cell-tooltip-source" hidden>نام کاربری: {{ $exchange->user->username }}</span>
                                 @else
-                                    <div style="color: #dc3545;">کاربر حذف شده</div>
-                                    <small>(ID: {{ $exchange->user_id }})</small>
+                                    <span class="admin-cell-primary">کاربر حذف شده</span>
+                                    <span class="admin-cell-tooltip-source" hidden>شناسه کاربر: {{ $exchange->user_id }}</span>
                                 @endif
                             </td>
-                            <td data-label="وضعیت">
-                                <span class="status-badge status-{{ $exchange->status === 'approved' && $exchange->is_active ? 'active' : $exchange->status }}">
-                                    @if($exchange->status === 'approved' && $exchange->is_active)
-                                        فعال
-                                    @elseif($exchange->status === 'pending')
-                                        در انتظار
-                                    @elseif($exchange->status === 'rejected')
-                                        رد شده
-                                    @elseif($exchange->status === 'suspended')
-                                        تعلیق
-                                    @else
-                                        غیرفعال
-                                    @endif
-                                </span>
-                            </td>
                             <td data-label="کلید API">
-                                <div style="margin-bottom: 5px;">
-                                    <strong>واقعی:</strong>
-                                    <div class="masked-key">{{ $exchange->masked_api_key }}</div>
-                                </div>
+                                <span class="admin-cell-primary"><strong>واقعی:</strong> <span class="masked-key">{{ $exchange->masked_api_key }}</span></span>
                                 @if($exchange->hasDemoCredentials())
-                                    <div>
-                                        <strong>دمو:</strong>
-                                        <div class="masked-key">{{ $exchange->masked_demo_api_key }}</div>
-                                    </div>
+                                    <span class="admin-cell-tooltip-source" hidden>دمو: {{ $exchange->masked_demo_api_key }}</span>
                                 @endif
                             </td>
                             <td data-label="تاریخ درخواست">{{ $exchange->activation_requested_at ? $exchange->activation_requested_at->format('Y-m-d') : '-' }}</td>
@@ -622,46 +592,54 @@
                                     -
                                 @endif
                             </td>
-                            <td data-label="یادداشت مدیر" class="notes-cell">{{ $exchange->admin_notes ?: '-' }}</td>
+                            <td data-label="یادداشت مدیر" class="notes-cell admin-cell-tooltip-only">
+                                @if($exchange->admin_notes)
+                                    <span class="admin-cell-tooltip-source" hidden>{{ $exchange->admin_notes }}</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td data-label="عملیات">
+                                <div class="admin-actions">
                                 @if($exchange->status === 'pending')
                                     <form method="POST" action="{{ route('admin.approve-exchange', $exchange) }}" class="action-form" id="approve-form-{{ $exchange->id }}">
                                         @csrf
-                                        <button type="button" class="btn btn-success"
-                                                onclick="confirmApproveExchange({{ $exchange->id }})"
+                                        <button type="button" class="admin-icon-button admin-icon-button--success" aria-label="تأیید صرافی {{ $exchange->exchange_display_name }}" title="تأیید صرافی" onclick="confirmApproveExchange({{ $exchange->id }})"
                                                 {{ !$exchange->user ? 'disabled title="کاربر حذف شده"' : '' }}>
-                                            تأیید
+                                            <i class="fas fa-check" aria-hidden="true"></i>
                                         </button>
                                     </form>
 
-                                    <button onclick="showRejectModal({{ $exchange->id }})" class="btn btn-danger"
+                                    <button type="button" onclick="showRejectModal({{ $exchange->id }})" class="admin-icon-button admin-icon-button--danger" aria-label="رد صرافی {{ $exchange->exchange_display_name }}" title="رد صرافی"
                                             {{ !$exchange->user ? 'disabled title="کاربر حذف شده"' : '' }}>
-                                        رد
+                                        <i class="fas fa-xmark" aria-hidden="true"></i>
                                     </button>
 
-                                    <button type="button" class="btn btn-info" onclick="testRealConnection({{ $exchange->id }})" id="test-real-btn-{{ $exchange->id }}">
-                                        تست واقعی
+                                    <button type="button" class="admin-icon-button admin-icon-button--info" aria-label="آزمایش اتصال حساب واقعی صرافی {{ $exchange->exchange_display_name }}" title="آزمایش اتصال واقعی" onclick="testRealConnection({{ $exchange->id }})" id="test-real-btn-{{ $exchange->id }}">
+                                        <i class="fas fa-plug" aria-hidden="true"></i>
                                     </button>
                                     @if($exchange->hasDemoCredentials())
-                                        <button type="button" class="btn btn-info" onclick="testDemoConnection({{ $exchange->id }})" id="test-demo-btn-{{ $exchange->id }}">
-                                            تست دمو
+                                        <button type="button" class="admin-icon-button admin-icon-button--info" aria-label="آزمایش اتصال حساب دمو صرافی {{ $exchange->exchange_display_name }}" title="آزمایش اتصال دمو" onclick="testDemoConnection({{ $exchange->id }})" id="test-demo-btn-{{ $exchange->id }}">
+                                            <i class="fas fa-flask" aria-hidden="true"></i>
                                         </button>
                                     @endif
                                 @elseif($exchange->is_active)
-                                    <button onclick="showDeactivateModal({{ $exchange->id }})" class="btn btn-warning">
-                                        غیرفعال‌سازی
+                                    <button type="button" role="switch" aria-checked="true" class="admin-switch is-on" aria-label="غیرفعال‌کردن صرافی {{ $exchange->exchange_display_name }}" title="غیرفعال‌کردن صرافی" onclick="showDeactivateModal({{ $exchange->id }})">
+                                        <span class="admin-switch__thumb"></span>
                                     </button>
-                                @endif
-
-                                @if($exchange->status === 'rejected')
+                                @elseif($exchange->status === 'rejected')
                                     <form method="POST" action="{{ route('admin.approve-exchange', $exchange) }}" class="action-form" id="reactivate-form-{{ $exchange->id }}">
                                         @csrf
-                                        <button type="button" class="btn btn-info"
-                                                onclick="confirmReactivateExchange({{ $exchange->id }})">
-                                            فعال‌سازی مجدد
+                                        <button type="button" role="switch" aria-checked="false" class="admin-switch" aria-label="فعال‌کردن مجدد صرافی {{ $exchange->exchange_display_name }}" title="فعال‌کردن مجدد صرافی" onclick="confirmReactivateExchange({{ $exchange->id }})">
+                                            <span class="admin-switch__thumb"></span>
                                         </button>
                                     </form>
+                                @else
+                                    <button type="button" role="switch" aria-checked="false" class="admin-switch" aria-label="صرافی {{ $exchange->exchange_display_name }} غیرفعال است" title="صرافی غیرفعال است" disabled>
+                                        <span class="admin-switch__thumb"></span>
+                                    </button>
                                 @endif
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -673,9 +651,7 @@
                 {{ $exchanges->links() }}
             </div>
         @else
-            <div style="text-align: center; padding: 40px;">
-                <h3>صرافی‌ای وجود ندارد</h3>
-            </div>
+            <div class="admin-empty-state">داده‌ای وجود ندارد</div>
         @endif
     </div>
 </div>
@@ -691,8 +667,8 @@
                 <textarea name="admin_notes" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; resize: vertical; min-height: 80px; box-sizing: border-box;" placeholder="دلیل رد درخواست را بنویسید..."></textarea>
             </div>
             <div style="text-align: left;">
-                <button type="button" onclick="hideRejectModal()" style="background: #6c757d; color: white; border: none; padding: 10px 20px; border-radius: 6px; margin-left: 10px;">انصراف</button>
-                <button type="submit" style="background: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 6px;">رد کردن</button>
+                <button type="button" class="admin-icon-button" aria-label="انصراف" title="انصراف" onclick="hideRejectModal()"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                <button type="submit" class="admin-icon-button admin-icon-button--danger" aria-label="رد کردن درخواست" title="رد کردن"><i class="fas fa-ban" aria-hidden="true"></i></button>
             </div>
         </form>
     </div>
@@ -709,8 +685,8 @@
                 <textarea name="admin_notes" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; resize: vertical; min-height: 80px; box-sizing: border-box;" placeholder="دلیل غیرفعال‌سازی را بنویسید..."></textarea>
             </div>
             <div style="text-align: left;">
-                <button type="button" onclick="hideDeactivateModal()" style="background: #6c757d; color: white; border: none; padding: 10px 20px; border-radius: 6px; margin-left: 10px;">انصراف</button>
-                <button type="submit" style="background: #ffc107; color: white; border: none; padding: 10px 20px; border-radius: 6px;">غیرفعال کردن</button>
+                <button type="button" class="admin-icon-button" aria-label="انصراف" title="انصراف" onclick="hideDeactivateModal()"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                <button type="submit" class="admin-icon-button admin-icon-button--warning" aria-label="غیرفعال کردن صرافی" title="غیرفعال کردن"><i class="fas fa-power-off" aria-hidden="true"></i></button>
             </div>
         </form>
     </div>
@@ -726,9 +702,11 @@ function testRealConnection(exchangeId) {
     if (!button) return;
 
     // Show loading state
+    const originalLabel = button.getAttribute('aria-label') || button.title;
     button.disabled = true;
-    const originalText = button.textContent;
-    button.textContent = 'در حال تست...';
+    button.setAttribute('aria-label', 'در حال آزمایش اتصال');
+    button.title = 'در حال آزمایش اتصال';
+    button.querySelector('i')?.classList.add('fa-spin');
 
     // Make AJAX request
     fetch(`/admin/exchanges/${exchangeId}/test`, {
@@ -743,7 +721,9 @@ function testRealConnection(exchangeId) {
     .then(response => response.json())
     .then(data => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
 
         if (data.success) {
             modernAlert('موفقیت', `نتیجه تست حساب واقعی: ${data.message}`, 'success');
@@ -753,7 +733,9 @@ function testRealConnection(exchangeId) {
     })
     .catch(error => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
         modernAlert('خطا', 'خطا در ارتباط: لطفاً دوباره تلاش کنید', 'error');
         console.error('Test real connection error:', error);
     });
@@ -765,9 +747,11 @@ function testDemoConnection(exchangeId) {
     if (!button) return;
 
     // Show loading state
+    const originalLabel = button.getAttribute('aria-label') || button.title;
     button.disabled = true;
-    const originalText = button.textContent;
-    button.textContent = 'در حال تست...';
+    button.setAttribute('aria-label', 'در حال آزمایش اتصال');
+    button.title = 'در حال آزمایش اتصال';
+    button.querySelector('i')?.classList.add('fa-spin');
 
     // Make AJAX request
     fetch(`/admin/exchanges/${exchangeId}/test`, {
@@ -782,7 +766,9 @@ function testDemoConnection(exchangeId) {
     .then(response => response.json())
     .then(data => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
 
         if (data.success) {
             modernAlert('موفقیت', `نتیجه تست حساب دمو: ${data.message}`, 'success');
@@ -792,7 +778,9 @@ function testDemoConnection(exchangeId) {
     })
     .catch(error => {
         button.disabled = false;
-        button.textContent = originalText;
+        button.setAttribute('aria-label', originalLabel);
+        button.title = originalLabel;
+        button.querySelector('i')?.classList.remove('fa-spin');
         modernAlert('خطا', 'خطا در ارتباط: لطفاً دوباره تلاش کنید', 'error');
         console.error('Test demo connection error:', error);
     });

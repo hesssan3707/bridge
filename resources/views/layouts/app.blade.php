@@ -7,7 +7,7 @@
     <title>@yield('title', 'Bybit Trading Helper')</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ asset('public/css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <style>
         :root {
             --primary-color: #007bff;
@@ -40,17 +40,17 @@
         body.bg-general {
             background-image:
                 linear-gradient(rgba(2,6,23,0.65), rgba(2,6,23,0.65)),
-                url("{{ asset('public/images/background.webp') }}");
+                url("{{ asset('images/background.webp') }}");
         }
         body.bg-spot {
             background-image:
                 linear-gradient(rgba(2,6,23,0.65), rgba(2,6,23,0.65)),
-                url("{{ asset('public/images/background2.webp') }}");
+                url("{{ asset('images/background2.webp') }}");
         }
         body.bg-auth {
             background-image:
                 linear-gradient(rgba(2,6,23,0.55), rgba(2,6,23,0.55)),
-                url("{{ asset('public/images/auth-background2.webp') }}");
+                url("{{ asset('images/auth-background2.webp') }}");
         }
         body.bg-admin {
             background: var(--admin-bg);
@@ -216,6 +216,9 @@
         .radio-glass.is-active .radio-dot { background: #111827; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.20); }
     </style>
     @stack('styles')
+    @if(request()->is('admin*'))
+        <link rel="stylesheet" href="{{ asset('css/admin-panel.css') }}?v=6">
+    @endif
 </head>
 
 @php
@@ -299,5 +302,164 @@
             }
         });
     </script>
+    @if(request()->is('admin*'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const notices = document.querySelectorAll('main .admin-container .alert, main .markets-admin .markets-alert');
+                if (notices.length) {
+                    const region = document.createElement('div');
+                    region.className = 'admin-toast-region';
+                    region.setAttribute('aria-label', 'اعلان‌ها');
+                    document.body.appendChild(region);
+
+                    notices.forEach(function(notice) {
+                        const isError = notice.matches('.alert-error, .alert-danger, .markets-alert-error');
+                        const isWarning = notice.matches('.alert-warning, .markets-alert-warning');
+                        const isInfo = notice.matches('.alert-info, .markets-alert-info');
+                        const kind = isError ? 'error' : (isWarning ? 'warning' : (isInfo ? 'info' : 'success'));
+                        const toast = document.createElement('div');
+                        toast.className = 'admin-toast is-' + kind;
+                        toast.setAttribute('role', isError ? 'alert' : 'status');
+                        toast.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+
+                        const icon = document.createElement('i');
+                        icon.className = 'admin-toast-icon fas ' + (isError ? 'fa-circle-exclamation' : (isWarning ? 'fa-triangle-exclamation' : (isInfo ? 'fa-circle-info' : 'fa-circle-check')));
+                        icon.setAttribute('aria-hidden', 'true');
+
+                        const message = document.createElement('div');
+                        message.className = 'admin-toast-message';
+                        while (notice.firstChild) message.appendChild(notice.firstChild);
+
+                        const close = document.createElement('button');
+                        close.type = 'button';
+                        close.className = 'admin-toast-close';
+                        close.setAttribute('aria-label', 'بستن اعلان');
+                        const closeIcon = document.createElement('i');
+                        closeIcon.className = 'fas fa-xmark';
+                        closeIcon.setAttribute('aria-hidden', 'true');
+                        close.appendChild(closeIcon);
+
+                        toast.append(icon, message, close);
+                        region.appendChild(toast);
+                        notice.remove();
+
+                        let removeTimer;
+                        const dismiss = function() {
+                            if (toast.classList.contains('is-leaving')) return;
+                            window.clearTimeout(removeTimer);
+                            toast.classList.add('is-leaving');
+                            window.setTimeout(function() { toast.remove(); }, 240);
+                        };
+                        close.addEventListener('click', dismiss);
+                        removeTimer = window.setTimeout(dismiss, 3760);
+                    });
+                }
+
+                const cells = Array.from(document.querySelectorAll('main .admin-container table td:not(.admin-empty-state), main .markets-table td:not(.admin-empty-state)'));
+                cells.forEach(function(cell) {
+                    let value = cell.querySelector(':scope > .admin-cell-value');
+                    if (!value) {
+                        value = document.createElement('div');
+                        value.className = 'admin-cell-value';
+                        cell.insertBefore(value, cell.firstChild);
+                    }
+                    Array.from(cell.childNodes).forEach(function(node) {
+                        if (node === value) return;
+                        if (node.nodeType === Node.ELEMENT_NODE && node.matches('.admin-cell-tooltip-source')) return;
+                        value.appendChild(node);
+                    });
+                });
+
+                const tooltipSources = Array.from(document.querySelectorAll('main .admin-container table .admin-cell-tooltip-source, main .markets-table .admin-cell-tooltip-source'));
+                const tooltipCells = Array.from(new Set(tooltipSources.map(function(source) { return source.closest('td'); }).filter(Boolean)));
+                if (!tooltipCells.length) return;
+
+                const tooltip = document.createElement('div');
+                tooltip.className = 'admin-data-tooltip';
+                tooltip.setAttribute('role', 'tooltip');
+                document.body.appendChild(tooltip);
+                let tooltipTarget = null;
+                let tooltipSequence = 0;
+
+                const hideTooltip = function(button) {
+                    if (button && tooltipTarget !== button) return;
+                    if (tooltipTarget) {
+                        tooltipTarget.setAttribute('aria-expanded', 'false');
+                        tooltipTarget.removeAttribute('aria-describedby');
+                    }
+                    tooltipTarget = null;
+                    tooltip.classList.remove('is-visible');
+                };
+
+                const showTooltip = function(button) {
+                    const content = button.dataset.tooltipText;
+                    if (!content) return;
+                    tooltipTarget = button;
+                    tooltip.textContent = content;
+                    tooltip.id = button.id + '-tooltip';
+                    button.setAttribute('aria-describedby', tooltip.id);
+                    button.setAttribute('aria-expanded', 'true');
+                    tooltip.classList.add('is-visible');
+
+                    const buttonRect = button.getBoundingClientRect();
+                    const tooltipRect = tooltip.getBoundingClientRect();
+                    const margin = 12;
+                    const left = Math.min(Math.max(margin, buttonRect.right - tooltipRect.width), window.innerWidth - tooltipRect.width - margin);
+                    let top = buttonRect.bottom + 8;
+                    if (top + tooltipRect.height > window.innerHeight - margin) top = buttonRect.top - tooltipRect.height - 8;
+                    top = Math.max(margin, top);
+                    tooltip.style.left = left + 'px';
+                    tooltip.style.top = top + 'px';
+                };
+
+                tooltipCells.forEach(function(cell) {
+                    const sources = Array.from(cell.querySelectorAll('.admin-cell-tooltip-source'));
+                    const fullText = sources.map(function(source) {
+                        return (source.textContent || '').replace(/\s+/g, ' ').trim();
+                    }).filter(Boolean).join(' · ');
+                    if (!fullText) return;
+
+                    sources.forEach(function(source) { source.hidden = true; });
+
+                    cell.classList.add('has-tooltip');
+                    const trigger = document.createElement('button');
+                    trigger.type = 'button';
+                    trigger.id = 'admin-cell-tooltip-' + (++tooltipSequence);
+                    trigger.className = 'admin-cell-tooltip-trigger' + (cell.classList.contains('admin-cell-tooltip-only') ? ' admin-cell-tooltip-trigger--note' : '');
+                    const noteOnly = cell.classList.contains('admin-cell-tooltip-only');
+                    trigger.setAttribute('aria-label', noteOnly ? 'نمایش متن کامل' : 'نمایش اطلاعات تکمیلی');
+                    trigger.setAttribute('aria-expanded', 'false');
+                    trigger.dataset.tooltipText = fullText;
+
+                    const icon = document.createElement('i');
+                    icon.className = 'fas ' + (noteOnly ? 'fa-sticky-note' : 'fa-ellipsis');
+                    icon.setAttribute('aria-hidden', 'true');
+                    trigger.appendChild(icon);
+                    trigger.addEventListener('mouseenter', function() { showTooltip(trigger); });
+                    trigger.addEventListener('mouseleave', function() {
+                        if (document.activeElement !== trigger) hideTooltip(trigger);
+                    });
+                    trigger.addEventListener('focus', function() { showTooltip(trigger); });
+                    trigger.addEventListener('blur', function() { hideTooltip(trigger); });
+                    trigger.addEventListener('click', function() { showTooltip(trigger); });
+                    trigger.addEventListener('keydown', function(event) {
+                        if (event.key === 'Escape') {
+                            hideTooltip(trigger);
+                            trigger.blur();
+                        }
+                    });
+                    cell.appendChild(trigger);
+                });
+
+                window.addEventListener('resize', function() {
+                    if (tooltipTarget) showTooltip(tooltipTarget);
+                });
+                window.addEventListener('scroll', function() { hideTooltip(); }, true);
+                document.addEventListener('click', function(event) {
+                    if (!event.target.closest('.admin-cell-tooltip-trigger')) hideTooltip();
+                });
+            });
+        </script>
+    @endif
 </body>
 </html>

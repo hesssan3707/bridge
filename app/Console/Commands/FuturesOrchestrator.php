@@ -997,17 +997,17 @@ class FuturesOrchestrator extends Command
     }
 
     private function extractOrderId($exchangeOrder, string $exchangeName): ?string
-    { switch ($exchangeName) { case 'binance': return $exchangeOrder['orderId'] ?? null; case 'bybit': return $exchangeOrder['orderId'] ?? null; case 'bingx': return $exchangeOrder['orderId'] ?? null; default: return null; } }
+    { switch ($exchangeName) { case 'binance': return $exchangeOrder['orderId'] ?? null; case 'bybit': case 'lbank': return $exchangeOrder['orderId'] ?? null; case 'bingx': return $exchangeOrder['orderId'] ?? null; default: return null; } }
     private function extractOrderStatus($exchangeOrder, string $exchangeName): string
-    { switch ($exchangeName) { case 'binance': return $exchangeOrder['status'] ?? 'UNKNOWN'; case 'bybit': return $exchangeOrder['orderStatus'] ?? 'UNKNOWN'; case 'bingx': return $exchangeOrder['status'] ?? 'UNKNOWN'; default: return 'UNKNOWN'; } }
+    { switch ($exchangeName) { case 'binance': return $exchangeOrder['status'] ?? 'UNKNOWN'; case 'bybit': case 'lbank': return $exchangeOrder['orderStatus'] ?? 'UNKNOWN'; case 'bingx': return $exchangeOrder['status'] ?? 'UNKNOWN'; default: return 'UNKNOWN'; } }
     private function extractFilledQuantity($exchangeOrder, string $exchangeName): ?float
-    { switch ($exchangeName) { case 'binance': return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null; case 'bybit': return isset($exchangeOrder['cumExecQty']) ? (float)$exchangeOrder['cumExecQty'] : null; case 'bingx': return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null; default: return null; } }
+    { switch ($exchangeName) { case 'binance': return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null; case 'bybit': case 'lbank': return isset($exchangeOrder['cumExecQty']) ? (float)$exchangeOrder['cumExecQty'] : null; case 'bingx': return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null; default: return null; } }
     private function extractAveragePrice($exchangeOrder, string $exchangeName): ?float
-    { switch ($exchangeName) { case 'binance': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; case 'bybit': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; case 'bingx': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; default: return null; } }
+    { switch ($exchangeName) { case 'binance': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; case 'bybit': case 'lbank': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; case 'bingx': return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null; default: return null; } }
     private function extractSymbol($exchangeOrder, string $exchangeName): ?string
     { return $exchangeOrder['symbol'] ?? null; }
     private function extractSide($exchangeOrder, string $exchangeName): ?string
-    { switch ($exchangeName) { case 'binance': return $exchangeOrder['side'] ?? null; case 'bybit': return $exchangeOrder['side'] ?? null; case 'bingx': return $exchangeOrder['side'] ?? null; default: return null; } }
+    { switch ($exchangeName) { case 'binance': return $exchangeOrder['side'] ?? null; case 'bybit': case 'lbank': return $exchangeOrder['side'] ?? null; case 'bingx': return $exchangeOrder['side'] ?? null; default: return null; } }
     private function mapExchangeStatus($exchangeStatus)
     { $status = strtoupper((string)$exchangeStatus); switch ($status) { case 'NEW': case 'ACTIVE': case 'OPEN': case 'PENDING': return 'pending'; case 'FILLED': return 'filled'; case 'CANCELED': case 'CANCELLED': return 'canceled'; case 'EXPIRED': return 'expired'; default: return 'pending'; } }
 
@@ -1061,6 +1061,17 @@ class FuturesOrchestrator extends Command
     }
 
     private function isTpSlOrClosing($exchangeOrder, string $exchangeName): bool
-    { $reduceOnly = ($exchangeOrder['reduceOnly'] ?? '') === true || ($exchangeOrder['reduceOnly'] ?? '') === 'true'; $type = strtoupper((string)($exchangeOrder['orderType'] ?? ($exchangeOrder['type'] ?? ''))); if ($reduceOnly && in_array($type, ['LIMIT','MARKET','STOP','STOP_MARKET','TAKE_PROFIT','TAKE_PROFIT_MARKET'])) { return true; } return false; }
+    {
+        $stopOrderType = (string) ($exchangeOrder['stopOrderType'] ?? '');
+        $normalizedStopOrderType = str_replace(['_', '-'], '', strtolower($stopOrderType));
+        if (in_array($normalizedStopOrderType, ['stoploss', 'takeprofit', 'trailingstop'], true)
+            || (strtolower($exchangeName) === 'lbank' && in_array($stopOrderType, ['2', '3', '6', '7'], true))) {
+            return true;
+        }
+        $reduceOnly = ($exchangeOrder['reduceOnly'] ?? '') === true || ($exchangeOrder['reduceOnly'] ?? '') === 'true';
+        $type = strtoupper((string) ($exchangeOrder['orderType'] ?? ($exchangeOrder['type'] ?? '')));
+
+        return $reduceOnly && in_array($type, ['LIMIT', 'MARKET', 'STOP', 'STOP_MARKET', 'TAKE_PROFIT', 'TAKE_PROFIT_MARKET'], true);
+    }
 }
 

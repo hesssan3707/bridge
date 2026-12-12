@@ -87,7 +87,7 @@
     }
     
     .table-container {
-        overflow-x: auto;
+        overflow-x: hidden;
         border-radius: 15px;
         background: white;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
@@ -305,7 +305,7 @@
         table {
             display: block;
             width: 100%;
-            overflow-x: auto;
+            overflow-x: hidden;
             white-space: nowrap;
         }
         
@@ -421,17 +421,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <div class="admin-nav">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </div>
-    </div>
+    @include('admin.partials.navigation')
 
     @if(isset($pendingUsers) && $pendingUsers->count() > 0)
     <div class="stats-card">
@@ -457,7 +447,10 @@
     <div class="content-card">
         <div class="table-container">
         @if($pendingUsers->count() > 0)
-            <table>
+            <table class="admin-table admin-table--pending-users">
+                <colgroup>
+                    <col style="width: 22%"><col style="width: 38%"><col style="width: 22%"><col style="width: 18%">
+                </colgroup>
                 <thead>
                     <tr>
                         <th>نام کاربری</th>
@@ -473,22 +466,22 @@
                             <td data-label="ایمیل">{{ $user->email }}</td>
                             <td data-label="تاریخ ثبت‌نام">{{ $user->created_at->format('Y-m-d H:i') }}</td>
                             <td data-label="عملیات">
+                                <div class="admin-actions">
                                 <form method="POST" action="{{ route('admin.activate-user', $user) }}" style="display: inline;" id="activate-form-{{ $user->id }}">
                                     @csrf
-                                    <button type="button" class="btn btn-success" 
-                                            onclick="confirmActivateUser({{ $user->id }})">
-                                        فعال‌سازی
+                                    <button type="button" role="switch" aria-checked="false" class="admin-switch" aria-label="فعال‌کردن کاربر {{ $user->username }}" title="فعال‌کردن کاربر {{ $user->username }}" onclick="confirmActivateUser({{ $user->id }})">
+                                        <span class="admin-switch__thumb"></span>
                                     </button>
                                 </form>
                                 
                                 <form method="POST" action="{{ route('admin.delete-user', $user) }}" style="display: inline;" id="delete-form-{{ $user->id }}">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button" class="btn btn-danger" 
-                                            onclick="confirmDeleteUser({{ $user->id }})">
-                                        حذف
+                                    <button type="button" class="admin-icon-button admin-icon-button--danger" aria-label="حذف کاربر {{ $user->username }}" title="حذف کاربر" onclick="confirmDeleteUser({{ $user->id }})">
+                                        <i class="fas fa-trash" aria-hidden="true"></i>
                                     </button>
                                 </form>
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -499,10 +492,7 @@
                 {{ $pendingUsers->links() }}
             </div>
         @else
-            <div class="empty-state">
-                <h3>کاربری در انتظار تأیید وجود ندارد</h3>
-                <p>همه کاربران تأیید شده‌اند یا هیچ کاربر جدیدی ثبت‌نام نکرده است.</p>
-            </div>
+            <div class="admin-empty-state">داده‌ای وجود ندارد</div>
         @endif
         </div>
     </div>

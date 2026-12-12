@@ -21,6 +21,10 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Runtime requirements
+
+This project targets PHP 8.5.13 (PHP 8.5 series) and MySQL 9.7.4 LTS. Laravel 13 supports MySQL 5.7 and newer.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

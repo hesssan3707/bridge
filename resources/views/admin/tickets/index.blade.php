@@ -16,7 +16,7 @@
     .nav-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4); color: white; text-decoration: none; }
     .nav-btn.active { background: linear-gradient(135deg, #764ba2, #667eea); box-shadow: 0 6px 20px rgba(118, 75, 162, 0.4); }
     .content-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 20px; padding: 30px; border: 1px solid rgba(255, 255, 255, 0.2); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); }
-    .table-container { overflow-x: auto; border-radius: 15px; background: white; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); }
+    .table-container { overflow-x: hidden; border-radius: 15px; background: white; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); }
     table { width: 100%; border-collapse: collapse; background: white; }
     th { background: linear-gradient(135deg, #f8f9fa, #e9ecef); color: #495057; font-weight: 700; padding: 20px 15px; text-align: right; border: none; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; }
     td { padding: 20px 15px; border-bottom: 1px solid #f1f3f4; color: #495057; vertical-align: middle; text-align: right; }
@@ -33,17 +33,7 @@
 
 @section('content')
 <div class="admin-container">
-    <div class="admin-header">
-        <div class="admin-nav">
-            <a href="{{ route('admin.pending-users') }}" class="nav-btn">کاربران در انتظار تأیید</a>
-            <a href="{{ route('admin.all-users') }}" class="nav-btn">همه کاربران</a>
-            <a href="{{ route('admin.pending-exchanges') }}" class="nav-btn">درخواست‌های فعال‌سازی صرافی</a>
-            <a href="{{ route('admin.all-exchanges') }}" class="nav-btn">همه صرافی‌ها</a>
-            <a href="{{ route('admin.tickets') }}" class="nav-btn active">تیکت‌ها</a>
-            <a href="{{ route('admin.company-requests.pending') }}" class="nav-btn">در انتظار</a>
-            <a href="{{ route('admin.company-requests.all') }}" class="nav-btn active">همه درخواست‌ها</a>
-        </div>
-    </div>
+    @include('admin.partials.navigation')
 
     @if(session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>
@@ -59,7 +49,11 @@
 
     <div class="content-card">
         <div class="table-container">
-            <table>
+            <table class="admin-table admin-table--tickets">
+                <colgroup>
+                    <col style="width: 16%"><col style="width: 28%"><col style="width: 8%">
+                    <col style="width: 10%"><col style="width: 18%"><col style="width: 20%">
+                </colgroup>
                 <thead>
                     <tr>
                         <th>کاربر</th>
@@ -71,30 +65,46 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($tickets as $t)
+                    @forelse($tickets as $t)
                         <tr>
                             <td data-label="کاربر">{{ $t->user ? ($t->user->name ?? $t->user->email) : '-' }}</td>
                             <td data-label="عنوان">{{ $t->title }}</td>
-                            <td data-label="توضیحات">{{ $t->description }}</td>
+                            <td data-label="توضیحات" class="admin-cell-tooltip-only">
+                                @if($t->description)
+                                    <span class="admin-cell-tooltip-source" hidden>{{ $t->description }}</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td data-label="وضعیت">{{ $t->status === 'closed' ? 'بسته' : 'باز' }}</td>
-                            <td data-label="پاسخ">{{ $t->reply ?? '-' }}</td>
+                            <td data-label="پاسخ" class="admin-cell-tooltip-only">
+                                @if($t->reply)
+                                    <span class="admin-cell-tooltip-source" hidden>{{ $t->reply }}</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td data-label="اقدامات">
+                                <div class="admin-actions">
                                 @if($t->status !== 'closed')
                                     <form method="POST" action="{{ route('admin.tickets.reply', ['ticket' => $t->id]) }}" style="display: inline;">
                                         @csrf
                                         <input type="text" name="reply" placeholder="پاسخ ادمین" required style="padding: 8px 12px; border-radius: 10px; border: 1px solid #e0e0e0; max-width:300px;">
-                                        <button type="submit" class="btn btn-primary">ارسال پاسخ</button>
+                                        <button type="submit" class="admin-icon-button admin-icon-button--primary" aria-label="ارسال پاسخ تیکت" title="ارسال پاسخ"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.tickets.close', ['ticket' => $t->id]) }}" style="display: inline;">
                                         @csrf
-                                        <button type="submit" class="btn btn-warning">بستن تیکت</button>
+                                        <button type="submit" class="admin-icon-button admin-icon-button--warning" aria-label="بستن تیکت" title="بستن تیکت"><i class="fas fa-lock" aria-hidden="true"></i></button>
                                     </form>
                                 @else
                                     <span style="color:#6c757d;">این تیکت بسته شده است</span>
                                 @endif
+                                </div>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td class="admin-empty-state" colspan="6">داده‌ای وجود ندارد</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>

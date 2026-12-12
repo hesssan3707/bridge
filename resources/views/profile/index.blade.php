@@ -1436,7 +1436,7 @@
                     <div class="single-exchange-card">
                         <div class="exchange-main">
                             <div class="exchange-logo-container">
-                                <img src="{{ asset('public/logos/' . strtolower($currentExchange->exchange_display_name) . '-logo.png') }}"
+                                <img src="{{ asset('logos/' . strtolower($currentExchange->exchange_display_name) . '-logo.png') }}"
                                      alt="{{ $currentExchange->exchange_display_name }}"
                                      class="exchange-logo">
                                 <div class="exchange-badge active">فعال</div>
@@ -1460,7 +1460,7 @@
                             <div class="exchange-card {{ $exchange->is_default ? 'active' : '' }}"
                                  onclick="switchExchange({{ $exchange->id }})">
                                 <div class="exchange-card-header">
-                                    <img src="{{ asset('public/logos/' . strtolower($exchange->exchange_display_name) . '-logo.png') }}"
+                                    <img src="{{ asset('logos/' . strtolower($exchange->exchange_display_name) . '-logo.png') }}"
                                          alt="{{ $exchange->exchange_display_name }}"
                                          class="exchange-logo">
                                     @if($exchange->is_default)

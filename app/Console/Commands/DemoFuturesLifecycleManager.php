@@ -552,6 +552,7 @@ class DemoFuturesLifecycleManager extends Command
             case 'binance':
                 return $exchangeOrder['orderId'] ?? null;
             case 'bybit':
+            case 'lbank':
                 return $exchangeOrder['orderId'] ?? null;
             case 'bingx':
                 return $exchangeOrder['orderId'] ?? null;
@@ -569,6 +570,7 @@ class DemoFuturesLifecycleManager extends Command
             case 'binance':
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
             case 'bybit':
+            case 'lbank':
                 return $exchangeOrder['orderStatus'] ?? 'UNKNOWN';
             case 'bingx':
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
@@ -586,6 +588,7 @@ class DemoFuturesLifecycleManager extends Command
             case 'binance':
                 return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
             case 'bybit':
+            case 'lbank':
                 return isset($exchangeOrder['cumExecQty']) ? (float) $exchangeOrder['cumExecQty'] : null;
             case 'bingx':
                 return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
@@ -603,6 +606,7 @@ class DemoFuturesLifecycleManager extends Command
             case 'binance':
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bybit':
+            case 'lbank':
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bingx':
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
@@ -628,6 +632,7 @@ class DemoFuturesLifecycleManager extends Command
             case 'binance':
                 return $exchangeOrder['side'] ?? null;
             case 'bybit':
+            case 'lbank':
                 return $exchangeOrder['side'] ?? null;
             case 'bingx':
                 return $exchangeOrder['side'] ?? null;
@@ -646,7 +651,9 @@ class DemoFuturesLifecycleManager extends Command
         $hasTrigger = isset($exchangeOrder['triggerPrice']) || isset($exchangeOrder['stopPrice']);
 
         $stopOrderType = strtolower((string) ($exchangeOrder['stopOrderType'] ?? ''));
-        $isStopOrderType = in_array($stopOrderType, ['stop', 'stoploss', 'sl', 'takeprofit', 'tp', 'trailing_stop']);
+        $normalizedStopOrderType = str_replace(['_', '-'], '', $stopOrderType);
+        $isStopOrderType = in_array($normalizedStopOrderType, ['stop', 'stoploss', 'sl', 'takeprofit', 'tp', 'trailingstop'], true)
+            || (strtolower($exchangeName) === 'lbank' && in_array($stopOrderType, ['2', '3', '6', '7'], true));
 
         $orderType = strtoupper((string) ($exchangeOrder['orderType'] ?? ($exchangeOrder['type'] ?? '')));
         $isStopType = in_array($orderType, ['STOP', 'STOP_MARKET', 'TAKE_PROFIT', 'TAKE_PROFIT_MARKET']);

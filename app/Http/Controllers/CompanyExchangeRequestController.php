@@ -32,6 +32,13 @@ class CompanyExchangeRequestController extends Controller
             return redirect()->route('exchanges.create')->withErrors($validator)->withInput();
         }
 
+        $demoSupported = UserExchange::$exchanges[$request->exchange_name]['demo_supported'] ?? true;
+        if (!$demoSupported && in_array('demo', $request->input('account_types', []), true)) {
+            return redirect()->route('exchanges.create')
+                ->withErrors(['account_types' => 'Demo accounts are not supported for this exchange.'])
+                ->withInput();
+        }
+
         try {
             $user = auth()->user();
 

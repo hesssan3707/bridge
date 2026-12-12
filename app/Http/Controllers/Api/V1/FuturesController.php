@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Trade;
 use App\Models\UserAccountSetting;
+use App\Models\ManagedMarket;
 use App\Services\Exchanges\ExchangeFactory;
 use App\Services\Exchanges\ExchangeApiServiceInterface;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +109,7 @@ class FuturesController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'symbol' => 'required|string|in:BTCUSDT,ETHUSDT,ADAUSDT,DOTUSDT,BNBUSDT,XRPUSDT,SOLUSDT,TRXUSDT,DOGEUSDT,LTCUSDT',
+            'symbol' => ['required', 'string', Rule::in(ManagedMarket::activeSymbols())],
             'entry1' => 'required|numeric',
             'entry2' => 'nullable|numeric',
             'tp'     => 'required|numeric',

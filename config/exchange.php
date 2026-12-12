@@ -43,6 +43,15 @@ return [
             'requests_per_minute' => 600,
             'orders_per_second' => 5,
         ],
+        'lbank' => [
+            'requests_per_second' => 10,
+            'requests_per_minute' => 600,
+            'orders_per_second' => 5,
+        ],
+    ],
+
+    'lbank' => [
+        'default_symbol' => env('LBANK_DEFAULT_SYMBOL', 'BTCUSDT'),
     ],
 
     /*

@@ -516,7 +516,7 @@
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="tv_default_interval">بازه زمانی پیش‌فرض نمودار (TradingView)</label>
+                                        <label for="tv_default_interval">بازه زمانی پیش‌فرض نمودار</label>
                                         <select id="tv_default_interval" name="tv_default_interval" class="form-control">
                                             <option value="1" {{ (isset($tvDefaultInterval) && $tvDefaultInterval === '1') ? 'selected' : '' }}>۱ دقیقه</option>
                                             <option value="5" {{ (isset($tvDefaultInterval) && $tvDefaultInterval === '5') ? 'selected' : '' }}>۵ دقیقه</option>
@@ -875,26 +875,22 @@
                     <label for="selectedMarket">انتخاب بازار</label>
                     <select id="selectedMarket" class="form-control" required>
                         <option value="">-- انتخاب کنید --</option>
-                        <option value="BTCUSDT">BTC/USDT</option>
-                        <option value="ETHUSDT">ETH/USDT</option>
-                        <option value="ADAUSDT">ADA/USDT</option>
-                        <option value="DOTUSDT">DOT/USDT</option>
-                        <option value="BNBUSDT">BNB/USDT</option>
-                        <option value="XRPUSDT">XRP/USDT</option>
-                        <option value="SOLUSDT">SOL/USDT</option>
-                        <option value="TRXUSDT">TRX/USDT</option>
-                        <option value="DOGEUSDT">DOGE/USDT</option>
-                        <option value="LTCUSDT">LTC/USDT</option>
+                        @foreach($activeMarkets as $market)
+                            <option value="{{ $market }}">{{ str_replace('USDT', '/USDT', $market) }}</option>
+                        @endforeach
                     </select>
+                    @if(empty($activeMarkets))
+                        <small>در حال حاضر هیچ بازار فعالی برای انتخاب وجود ندارد.</small>
+                    @endif
                 </div>
 
                 <div class="form-group">
                     <label for="minRrRatio">حداقل نسبت سود به ضرر (RR)</label>
                     <select id="minRrRatio" class="form-control">
-                        <option value="1:3">1:3 - سود یک‌سوم ضرر</option>
-                        <option value="1:2">1:2 - سود نصف ضرر</option>
+                        <option value="3:1">1:3 - سود یک‌سوم ضرر</option>
+                        <option value="2:1">1:2 - سود نصف ضرر</option>
                         <option value="1:1">1:1 - سود برابر با ضرر</option>
-                        <option value="2:1">2:1 - سود ۲ برابر ضرر</option>
+                        <option value="1:2">2:1 - سود ۲ برابر ضرر</option>
                     </select>
                 </div>
 
@@ -1096,9 +1092,30 @@
                             },
                             body: JSON.stringify({ selected_market: selectedMarket, min_rr_ratio: minRrRatio })
                         })
-                            .then(function (response) {
-                                if (!response.ok) throw new Error('HTTP ' + response.status);
-                                return response.json();
+                            .then(async function (response) {
+                                const rawResponse = await response.text();
+                                let data = null;
+
+                                try {
+                                    data = rawResponse ? JSON.parse(rawResponse) : null;
+                                } catch (error) {
+                                    if (response.status === 419 || response.redirected) {
+                                        throw new Error('نشست شما منقضی شده است. صفحه را تازه‌سازی کنید و دوباره وارد شوید.');
+                                    }
+                                    throw new Error('پاسخ سرور قابل‌خواندن نبود (HTTP ' + response.status + ').');
+                                }
+
+                                if (!response.ok) {
+                                    if (response.status === 419 || response.status === 401) {
+                                        throw new Error('نشست شما منقضی شده است. صفحه را تازه‌سازی کنید و دوباره وارد شوید.');
+                                    }
+                                    if (response.status === 422 && data && data.message) {
+                                        throw new Error(data.message);
+                                    }
+                                    throw new Error('خطای سرور هنگام فعال‌سازی (HTTP ' + response.status + ').');
+                                }
+
+                                return data;
                             })
                             .then(function (data) {
                                 if (data && data.success) {
@@ -1111,8 +1128,8 @@
                                 }
                                 closeModal();
                             })
-                            .catch(function () {
-                                showAlert('خطا در برقراری ارتباط با سرور', 'danger');
+                            .catch(function (error) {
+                                showAlert(error && error.message ? error.message : 'ارتباط با سرور برقرار نشد.', 'danger');
                                 confirmBtn.textContent = originalText;
                                 confirmBtn.disabled = false;
                                 closeModal();

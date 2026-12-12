@@ -155,7 +155,7 @@ interface ExchangeApiServiceInterface
     /**
      * Switch position mode
      */
-    public function switchPositionMode(bool $hedgeMode): array;
+    public function switchPositionMode(bool $hedgeMode, ?string $symbol = null): array;
 
     /**
      * Get position index

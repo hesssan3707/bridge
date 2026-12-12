@@ -77,6 +77,91 @@
         padding: 10px 15px;
         margin: 0;
     }
+    .admin-menu-wrapper .admin-menu-toggle {
+        border: 0;
+        background: transparent;
+        color: #eaeaea;
+        font: inherit;
+        font-weight: 600;
+        margin: 0 8px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        text-shadow: 0.07em 0 #000, 0 0.07em #000, -0.07em 0 #000, 0 -0.07em #000;
+    }
+    .admin-menu-wrapper .admin-menu-toggle:hover,
+    .admin-menu-wrapper .admin-menu-toggle:focus-visible {
+        color: #020202;
+        background: #00f2fe;
+    }
+    .admin-menu-wrapper .admin-menu-toggle:focus-visible,
+    .admin-menu-wrapper .dropdown-list a:focus-visible,
+    .admin-panel-nav a:focus-visible {
+        outline: 3px solid #38bdf8;
+        outline-offset: 2px;
+    }
+    .admin-menu-wrapper .dropdown-list {
+        left: auto;
+        right: 0;
+        top: calc(100% + 5px);
+        min-width: 225px;
+        margin-top: 0;
+        padding: 5px;
+        border: 1px solid rgba(148, 163, 184, .35);
+        background: #111c30;
+    }
+    .admin-menu-wrapper .dropdown-list a {
+        color: #e2e8f0;
+        padding: 9px 11px;
+        border-radius: 6px;
+        text-align: right;
+        text-shadow: none;
+    }
+    .admin-menu-wrapper .dropdown-list a:hover {
+        margin: 0;
+        padding: 9px 11px;
+        background: #dbeafe;
+    }
+    .admin-panel-nav {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 5px;
+        overflow-x: auto;
+        margin: 0 auto 14px;
+        padding: 7px;
+        border: 1px solid rgba(148, 163, 184, .22);
+        border-radius: 12px;
+        background: rgba(15, 23, 42, .82);
+        scrollbar-width: thin;
+    }
+    .admin-panel-nav a {
+        flex: 0 0 auto;
+        margin: 0 !important;
+        padding: 8px 11px !important;
+        border-radius: 8px !important;
+        color: #cbd5e1 !important;
+        font-size: .88rem;
+        text-decoration: none;
+        text-shadow: none !important;
+        white-space: nowrap;
+    }
+    .admin-panel-nav a:hover,
+    .admin-panel-nav a[aria-current="page"] {
+        background: rgba(59, 130, 246, .2) !important;
+        color: #fff !important;
+    }
+    .markets-admin .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
     /* Only apply selected/hover styling to header-right links and dropdown menu items */
     .main-header .header-right a:hover,
     .main-header .header-right a.selected,
@@ -179,7 +264,7 @@
 <!-- Web Header -->
 <header class="main-header">
     <div class="logo">
-        <img src="{{ asset('public/logos/bridge-logo.png') }}" alt="Bridge" decoding="async">
+        <img src="{{ asset('logos/bridge-logo.png') }}" alt="Bridge" decoding="async">
     </div>
     <nav class="nav-links">
         <!-- Balance Menu -->
@@ -204,6 +289,9 @@
             <div id="strategiesMenu" class="dropdown-list">
                 <a href="{{ route('strategies.macd') }}">MACD Strategy</a>
                 <a href="{{ route('strategies.funding') }}">تحلیل فاندینگ و اوپن اینترست</a>
+                @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
+                    <a href="{{ route('strategies.three-trend-lines') }}">سه ترند لاین</a>
+                @endif
             </div>
         </div>
 
@@ -223,14 +311,17 @@
 
         @if(auth()->user()?->isAdmin())
         <!-- Admin Menu (only for admin users) -->
-        <div style="display: inline-block; position: relative; margin: 0 15px;">
-            <a href="#" onclick="toggleAdminMenu(event)">مدیریت ▼</a>
+        <div class="admin-menu-wrapper" style="display: inline-block; position: relative; margin: 0 7px;">
+            <button type="button" class="admin-menu-toggle" id="adminMenuToggle" aria-expanded="false" aria-controls="adminMenu" onclick="toggleAdminMenu(event)">مدیریت <span aria-hidden="true">▾</span></button>
             <div id="adminMenu" class="dropdown-list">
+                <a href="{{ route('admin.pending-users') }}">کاربران در انتظار</a>
                 <a href="{{ route('admin.all-users') }}">همه کاربران</a>
                 <a href="{{ route('admin.pending-exchanges') }}">درخواست‌های صرافی</a>
                 <a href="{{ route('admin.all-exchanges') }}">همه صرافی‌ها</a>
                 <a href="{{ route('admin.company-requests.pending') }}">درخواست‌های صرافی شرکت</a>
+                <a href="{{ route('admin.company-requests.all') }}">همه درخواست‌های شرکت</a>
                 <a href="{{ route('admin.tickets') }}">تیکت‌ها</a>
+                <a href="{{ route('admin.markets') }}">مدیریت بازارها</a>
             </div>
         </div>
         @endif
@@ -246,11 +337,17 @@
 
 <!-- Mobile Sticky Footer -->
 <div id="dropup-menu" class="dropup-menu">
+    @if(auth()->user()?->isAdmin())
+        <a href="{{ route('admin.markets') }}">مدیریت بازارها</a>
+    @endif
     <a href="{{ route('futures.orders') }}">سفارش‌ها</a>
     <a href="{{ route('futures.pnl_history') }}">سود و زیان</a>
     <a href="{{ route('futures.journal') }}">ژورنال</a>
     <a href="{{ route('strategies.macd') }}">استراتژی MACD</a>
     <a href="{{ route('strategies.funding') }}">تحلیل فاندینگ و اوپن اینترست</a>
+    @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
+        <a href="{{ route('strategies.three-trend-lines') }}">سه ترند لاین</a>
+    @endif
     @if(!auth()->user()?->isInvestor())
         <a href="{{ route('api.documentation') }}">مستندات</a>
     @endif
@@ -379,6 +476,7 @@
 
             if (!adminMenuToggle && adminMenu) {
                 adminMenu.style.display = 'none';
+                document.getElementById('adminMenuToggle')?.setAttribute('aria-expanded', 'false');
             }
 
             if (!futuresMenuToggle && futuresMenu) {
@@ -387,6 +485,18 @@
 
             if (!strategiesMenuToggle && strategiesMenu) {
                 strategiesMenu.style.display = 'none';
+            }
+        });
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                const adminMenu = document.getElementById('adminMenu');
+                const adminMenuToggle = document.getElementById('adminMenuToggle');
+                if (adminMenu && adminMenu.style.display !== 'none') {
+                    adminMenu.style.display = 'none';
+                    adminMenuToggle?.setAttribute('aria-expanded', 'false');
+                    adminMenuToggle?.focus();
+                }
             }
         });
     });
@@ -402,7 +512,9 @@
         event.preventDefault();
         event.stopPropagation();
         const menu = document.getElementById('adminMenu');
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        const isOpening = menu.style.display === 'none';
+        menu.style.display = isOpening ? 'block' : 'none';
+        document.getElementById('adminMenuToggle')?.setAttribute('aria-expanded', String(isOpening));
     }
 
     function toggleFuturesMenu(event) {

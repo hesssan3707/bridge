@@ -22,7 +22,7 @@
             padding: 20px;
             background-image:
                 linear-gradient(rgba(2,6,23,0.55), rgba(2,6,23,0.55)),
-                url("{{ asset('public/images/background2.png') }}");
+                url("{{ asset('images/background2.webp') }}");
             background-attachment: fixed;
             background-size: cover;
             background-position: center;

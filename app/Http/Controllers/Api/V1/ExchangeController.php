@@ -27,7 +27,7 @@ class ExchangeController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'exchange_name' => 'required|string|in:bybit,bingx,binance',
+            'exchange_name' => 'required|string|in:bybit,bingx,binance,lbank',
             'api_key' => 'required|string',
             'api_secret' => 'required|string',
             'password' => 'nullable|string',
@@ -153,8 +153,9 @@ class ExchangeController extends Controller
             
             // Switch to hedge mode after making exchange default
             try {
-                $exchangeService = \App\Services\Exchanges\ExchangeFactory::create($exchange);
-                $exchangeService->switchPositionMode(true);
+                $exchangeService = \App\Services\Exchanges\ExchangeFactory::createForUserExchange($exchange);
+                $selectedMarket = auth()->user()->getAccountOwner()->selected_market ?? null;
+                $exchangeService->switchPositionMode(true, $selectedMarket);
                 \Illuminate\Support\Facades\Log::info('Hedge mode activated during API exchange switch', [
                     'user_id' => auth()->id(),
                     'exchange_id' => $exchange->id,

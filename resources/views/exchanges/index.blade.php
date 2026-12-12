@@ -357,7 +357,7 @@
                 <div class="exchange-header">
                     <div class="exchange-info">
                         <div class="exchange-logo">
-                            <img src="{{ asset('public/logos/' . strtolower($req->exchange_name) . '-logo.png') }}" alt="{{ subStr($req->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
+                            <img src="{{ asset('logos/' . strtolower($req->exchange_name) . '-logo.png') }}" alt="{{ subStr($req->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
                         </div>
                         <div class="exchange-title">
                             <h3>{{ $req->exchange_display_name }}</h3>
@@ -438,7 +438,7 @@
                 <div class="exchange-header">
                     <div class="exchange-info">
                         <div class="exchange-logo">
-                            <img src="{{ asset('public/logos/' . strtolower($exchange->exchange_display_name) . '-logo.png') }}" alt="{{ subStr($exchange->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange->exchange_color }};">
+                            <img src="{{ asset('logos/' . strtolower($exchange->exchange_display_name) . '-logo.png') }}" alt="{{ subStr($exchange->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange->exchange_color }};">
                         </div>
                         <div class="exchange-title">
                             <h3>{{ $exchange->exchange_display_name }}</h3>
@@ -465,7 +465,7 @@
                                 @if($exchange->is_default)
                                     <span class="status-badge default-badge">پیش‌فرض</span>
                                 @endif
-                                @if(!auth()->user()?->isInvestor() && $exchange->is_active && ($exchange->demo_api_key || $exchange->api_key))
+                                @if(!auth()->user()?->isInvestor() && $exchange->supportsDemo() && $exchange->is_active && ($exchange->demo_api_key || $exchange->api_key))
                                     <div style="margin-top: 10px;">
                                         <div class="mode-switch">
                                             <label class="switch">
@@ -547,7 +547,7 @@
                                     </button>
                                 @endif
                                 
-                                @if(!empty($exchange->demo_api_key) && !empty($exchange->demo_api_secret))
+                                @if($exchange->supportsDemo() && !empty($exchange->demo_api_key) && !empty($exchange->demo_api_secret))
                                     <button onclick="testDemoConnection({{ $exchange->id }})" class="btn btn-info" id="test-demo-btn-{{ $exchange->id }}">
                                         <i class="fas fa-vial"></i> تست اتصال حساب دمو
                                     </button>

@@ -307,7 +307,7 @@ class UserManagementController extends Controller
             $hedgeModeWarning = '';
             try {
                 $exchangeService = ExchangeFactory::createForUserExchange($exchange);
-                $exchangeService->switchPositionMode(true); // true for hedge mode
+                $exchangeService->switchPositionMode(true, $exchange->user?->selected_market ?? null); // true for hedge mode
                 
                 Log::info('Successfully switched exchange to hedge mode during approval', [
                     'exchange_id' => $exchange->id,

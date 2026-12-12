@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\UserAccountSetting;
 use App\Models\User;
 use App\Models\UserBan;
+use App\Models\ManagedMarket;
 use App\Models\Trade;
 use Illuminate\Support\Facades\Auth;
 use App\Services\BanService;
@@ -89,6 +90,7 @@ class AccountSettingsController extends Controller
 
         $weeklyGoalMeta = $this->getGoalMeta((int)$user->id, (bool)$isDemo, 'weekly');
         $monthlyGoalMeta = $this->getGoalMeta((int)$user->id, (bool)$isDemo, 'monthly');
+        $activeMarkets = ManagedMarket::activeSymbols();
 
         $weeklyPnlPercent = null;
         $monthlyPnlPercent = null;
@@ -144,7 +146,8 @@ class AccountSettingsController extends Controller
             'selfBanTime',
             'selfBanPrice',
             'weeklyGoalMeta',
-            'monthlyGoalMeta'
+            'monthlyGoalMeta',
+            'activeMarkets'
         ));
     }
 

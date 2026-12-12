@@ -6,6 +6,7 @@ use App\Models\UserExchange;
 use App\Services\Exchanges\BybitApiService;
 use App\Services\Exchanges\BinanceApiService;
 use App\Services\Exchanges\BingXApiService;
+use App\Services\Exchanges\LBankApiService;
 use Illuminate\Support\Facades\Log;
 
 class ExchangeFactory
@@ -26,6 +27,10 @@ class ExchangeFactory
                 
             case 'bingx':
                 $service = new BingXApiService($isDemo);
+                break;
+
+            case 'lbank':
+                $service = new LBankApiService($isDemo);
                 break;
                 
             default:
@@ -133,7 +138,7 @@ class ExchangeFactory
      */
     public static function getSupportedExchanges(): array
     {
-        return ['bybit', 'binance', 'bingx'];
+        return ['bybit', 'binance', 'bingx', 'lbank'];
     }
 
     /**

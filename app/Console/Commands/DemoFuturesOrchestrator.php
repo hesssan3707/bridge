@@ -1203,6 +1203,7 @@ return $val;
         switch ($exchangeName) {
             case 'binance': return $exchangeOrder['orderId'] ?? null;
             case 'bybit': return $exchangeOrder['orderId'] ?? null;
+            case 'lbank': return $exchangeOrder['orderId'] ?? null;
             case 'bingx': return $exchangeOrder['orderId'] ?? null;
             default: return null;
         }
@@ -1213,6 +1214,7 @@ return $val;
         switch ($exchangeName) {
             case 'binance': return $exchangeOrder['status'] ?? 'UNKNOWN';
             case 'bybit': return $exchangeOrder['orderStatus'] ?? 'UNKNOWN';
+            case 'lbank': return $exchangeOrder['orderStatus'] ?? 'UNKNOWN';
             case 'bingx': return $exchangeOrder['status'] ?? 'UNKNOWN';
             default: return 'UNKNOWN';
         }
@@ -1223,6 +1225,7 @@ return $val;
         switch ($exchangeName) {
             case 'binance': return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
             case 'bybit': return isset($exchangeOrder['cumExecQty']) ? (float) $exchangeOrder['cumExecQty'] : null;
+            case 'lbank': return isset($exchangeOrder['cumExecQty']) ? (float) $exchangeOrder['cumExecQty'] : null;
             case 'bingx': return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
             default: return null;
         }
@@ -1233,6 +1236,7 @@ return $val;
         switch ($exchangeName) {
             case 'binance': return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bybit': return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
+            case 'lbank': return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bingx': return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             default: return null;
         }
@@ -1248,6 +1252,7 @@ return $val;
         switch ($exchangeName) {
             case 'binance': return $exchangeOrder['side'] ?? null;
             case 'bybit': return $exchangeOrder['side'] ?? null;
+            case 'lbank': return $exchangeOrder['side'] ?? null;
             case 'bingx': return $exchangeOrder['side'] ?? null;
             default: return null;
         }
@@ -1376,6 +1381,12 @@ return $val;
 
     private function isTpSlOrClosing($exchangeOrder, string $exchangeName): bool
     {
+        $stopOrderType = (string) ($exchangeOrder['stopOrderType'] ?? '');
+        $normalizedStopOrderType = str_replace(['_', '-'], '', strtolower($stopOrderType));
+        if (in_array($normalizedStopOrderType, ['stoploss', 'takeprofit', 'trailingstop'], true)
+            || (strtolower($exchangeName) === 'lbank' && in_array($stopOrderType, ['2', '3', '6', '7'], true))) {
+            return true;
+        }
         $reduceOnly = ($exchangeOrder['reduceOnly'] ?? '') === true || ($exchangeOrder['reduceOnly'] ?? '') === 'true';
         $type = strtoupper((string) ($exchangeOrder['orderType'] ?? ($exchangeOrder['type'] ?? '')));
         if ($reduceOnly && in_array($type, ['LIMIT', 'MARKET', 'STOP', 'STOP_MARKET', 'TAKE_PROFIT', 'TAKE_PROFIT_MARKET'])) {

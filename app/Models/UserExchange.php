@@ -71,6 +71,9 @@ class UserExchange extends Model
      */
     public function getIsDemoActiveAttribute($value)
     {
+        if (!$this->supportsDemo()) {
+            return false;
+        }
         if (auth()->check() && auth()->user()->isInvestor()) {
             return false;
         }
@@ -133,6 +136,23 @@ class UserExchange extends Model
             'min_order_size' => 0.001,
             'supported_symbols' => ['BTCUSDT', 'ETHUSDT', 'BINGUSDT'],
             'description' => 'Advanced cryptocurrency trading platform with copy trading features',
+        ],
+        'lbank' => [
+            'name' => 'LBank',
+            'display_name' => 'LBank Exchange',
+            'short_name' => 'LBank',
+            'color' => '#f2a900',
+            'color_rgb' => '242, 169, 0',
+            'logo' => '/logos/lbank-logo.svg',
+            'api_url' => 'https://openapi.lbank.com',
+            'website' => 'https://www.lbank.com',
+            'docs_url' => 'https://www.lbank.com/apidocs/',
+            'supported_features' => ['spot', 'futures', 'order_history', 'positions', 'stop_loss', 'take_profit'],
+            'api_rate_limit' => 600,
+            'min_order_size' => 0.00000001,
+            'supported_symbols' => [],
+            'demo_supported' => false,
+            'description' => 'Spot and perpetual futures through LBank OpenAPI V3',
         ],
     ];
 
@@ -392,7 +412,7 @@ class UserExchange extends Model
                 // Switch new default exchange to hedge mode
                 try {
                     $exchangeService = \App\Services\Exchanges\ExchangeFactory::createForUserExchange($nextExchange);
-                    $exchangeService->switchPositionMode(true);
+                    $exchangeService->switchPositionMode(true, $nextExchange->user?->selected_market ?? null);
                     // Duplicate info log removed; controller-level logging covers this state change
                 } catch (\Exception $e) {
                     \Illuminate\Support\Facades\Log::warning('Failed to activate hedge mode for new default exchange during deactivation', [
@@ -680,7 +700,7 @@ class UserExchange extends Model
 
     public function getAccessState(?bool $isDemo = null): array
     {
-        $useDemo = $isDemo ?? (bool) $this->is_demo_active;
+        $useDemo = $this->supportsDemo() && ($isDemo ?? (bool) $this->is_demo_active);
 
         if ($useDemo) {
             return [
@@ -710,7 +730,7 @@ class UserExchange extends Model
      */
     public function getCurrentApiCredentials()
     {
-        if ($this->is_demo_active) {
+        if ($this->supportsDemo() && $this->is_demo_active) {
             return [
                 'api_key' => $this->demo_api_key,
                 'api_secret' => $this->demo_api_secret,
@@ -732,6 +752,9 @@ class UserExchange extends Model
     {
         switch ($type) {
             case 'demo':
+                if (!$this->supportsDemo()) {
+                    throw new \Exception('Demo mode is not available for this exchange.');
+                }
                 if (!$this->hasDemoCredentials()) {
                     throw new \Exception('Demo credentials are not configured for this exchange.');
                 }
@@ -778,6 +801,10 @@ class UserExchange extends Model
      */
     public function switchToDemo()
     {
+        if (!$this->supportsDemo()) {
+            throw new \Exception('Demo mode is not available for this exchange.');
+        }
+
         if (!$this->hasDemoCredentials()) {
             throw new \Exception('Demo credentials are not configured for this exchange.');
         }
@@ -795,5 +822,10 @@ class UserExchange extends Model
         }
         
         $this->update(['is_demo_active' => false]);
+    }
+
+    public function supportsDemo(): bool
+    {
+        return (bool) (self::$exchanges[$this->exchange_name]['demo_supported'] ?? true);
     }
 }

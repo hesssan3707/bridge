@@ -8,7 +8,6 @@ use App\Http\Controllers\Api\V1\PriceController;
 use App\Http\Controllers\Api\V1\SpotTradingController;
 use App\Http\Controllers\Api\V1\WalletBalanceController;
 use App\Http\Controllers\Api\V1\PeriodController as ApiPeriodController;
-use App\Http\Controllers\Api\ExchangeConfigController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
 

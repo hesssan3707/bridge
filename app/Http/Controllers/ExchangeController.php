@@ -89,10 +89,15 @@ class ExchangeController extends Controller
 
         // Custom validation: user must provide either real or demo credentials (or both)
         $validator->after(function ($validator) use ($request) {
+            $demoSupported = UserExchange::$exchanges[$request->exchange_name]['demo_supported'] ?? true;
             $hasRealCredentials = !empty($request->api_key) && !empty($request->api_secret);
             $hasDemoCredentials = !empty($request->demo_api_key) && !empty($request->demo_api_secret);
+
+            if (!$demoSupported && (!empty($request->demo_api_key) || !empty($request->demo_api_secret))) {
+                $validator->errors()->add('demo_credentials', 'Demo credentials are not supported for this exchange.');
+            }
             
-            if (!$hasRealCredentials && !$hasDemoCredentials) {
+            if (!$hasRealCredentials && !($demoSupported && $hasDemoCredentials)) {
                 $validator->errors()->add('credentials', 'حداقل یکی از اطلاعات حساب واقعی یا دمو باید وارد شود.');
             }
             
@@ -189,8 +194,8 @@ class ExchangeController extends Controller
 
             // Switch to hedge mode after making exchange default
             try {
-                $exchangeService = ExchangeFactory::create($exchange);
-                $exchangeService->switchPositionMode(true);
+                $exchangeService = ExchangeFactory::createForUserExchange($exchange);
+                $exchangeService->switchPositionMode(true, $owner->selected_market ?? null);
                 Log::info('Hedge mode activated during exchange switch', [
                     'user_id' => auth()->id(),
                     'exchange_id' => $exchange->id,
@@ -465,10 +470,15 @@ class ExchangeController extends Controller
 
         // Custom validation: user must provide either real or demo credentials (or both), or have existing credentials
         $validator->after(function ($validator) use ($request, $exchange) {
+            $demoSupported = $exchange->supportsDemo();
             $hasRealCredentials = !empty($request->api_key) && !empty($request->api_secret);
-            $hasDemoCredentials = !empty($request->demo_api_key) && !empty($request->demo_api_secret);
+            $hasDemoCredentials = $demoSupported && !empty($request->demo_api_key) && !empty($request->demo_api_secret);
             $hasExistingRealCredentials = $exchange->hasRealCredentials();
-            $hasExistingDemoCredentials = $exchange->hasDemoCredentials();
+            $hasExistingDemoCredentials = $demoSupported && $exchange->hasDemoCredentials();
+
+            if (!$demoSupported && (!empty($request->demo_api_key) || !empty($request->demo_api_secret))) {
+                $validator->errors()->add('demo_credentials', 'Demo credentials are not supported for this exchange.');
+            }
             
             // Check if user will have at least one set of credentials after update
             $willHaveRealCredentials = $hasRealCredentials || ($hasExistingRealCredentials && !$hasRealCredentials);
@@ -566,6 +576,13 @@ class ExchangeController extends Controller
         }
 
         $isDemoMode = $request->input('is_demo_mode');
+        if ($isDemoMode && !$exchange->supportsDemo()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Demo mode is not available for this exchange.',
+                'is_demo_mode' => false,
+            ], 422);
+        }
 
         try {
             if ($isDemoMode) {
@@ -613,7 +630,7 @@ class ExchangeController extends Controller
 
             // Use proper factory that reads credentials and demo/real mode from the model
             $exchangeService = ExchangeFactory::createForUserExchange($exchange);
-            $exchangeService->switchPositionMode(true);
+            $exchangeService->switchPositionMode(true, $exchange->user?->selected_market ?? auth()->user()->getAccountOwner()->selected_market ?? null);
 
             \Log::info('Hedge mode enabled on-demand', [
                 'user_id' => auth()->id(),
