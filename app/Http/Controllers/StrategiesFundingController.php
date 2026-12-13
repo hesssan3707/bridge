@@ -10,8 +10,8 @@ class StrategiesFundingController extends Controller
 {
     public function index()
     {
-        $exchanges = ['bybit', 'binance', 'bingx', 'okx', 'bitget', 'gate'];
-        $symbols = ['BTCUSDT', 'ETHUSDT'];
+        $exchanges = \App\Models\ExchangeAvailability::enabled('bybit') ? ['bybit'] : [];
+        $symbols = array_values(array_intersect(['BTCUSDT', 'ETHUSDT'], \App\Models\ManagedMarket::activeSymbols()));
 
         $now = Carbon::now();
         $from = $now->copy()->subDays(3);

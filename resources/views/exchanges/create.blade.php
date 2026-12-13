@@ -294,7 +294,7 @@
                     @foreach($availableExchanges as $key => $exchange)
                         <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeOwn('{{ $key }}', '{{ $exchange['color'] }}')" id="own-exchange-{{ $key }}">
                             <div class="exchange-info">
-                                <img src="{{ asset('logos/' . $key . '-logo.' . ($key === 'lbank' ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
+                                <img src="{{ asset('logos/' . $key . '-logo.' . (in_array($key, ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
                                     <h4 style="margin: 0;">{{ $exchange['name'] }}</h4>
                                 </div>
@@ -346,6 +346,12 @@
                         @enderror
                     </div>
 
+                    <div class="form-group weex-passphrase" style="display:none;">
+                        <label for="api_passphrase">API Passphrase واقعی WEEX:</label>
+                        <input id="api_passphrase" type="password" name="api_passphrase" autocomplete="new-password">
+                        @error('api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
+                    </div>
+
                     <!-- Demo Credentials Section -->
 
                     <div id="demo-credentials">
@@ -375,8 +381,13 @@
                                 </span>
                             @enderror
                         </div>
+                        <div class="form-group weex-passphrase" style="display:none;">
+                            <label for="demo_api_passphrase">API Passphrase دمو WEEX:</label>
+                            <input id="demo_api_passphrase" type="password" name="demo_api_passphrase" autocomplete="new-password">
+                            @error('demo_api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
+                            <small>دموی WEEX فقط برای فیوچرز در دسترس است.</small>
+                        </div>
                     </div>
-
 
                     <small id="demo-unavailable-message" style="display:none;color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
 
@@ -421,7 +432,7 @@
                     @foreach($availableExchanges as $key => $exchange)
                         <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeCompany('{{ $key }}', '{{ $exchange['color'] }}')" id="company-exchange-{{ $key }}">
                             <div class="exchange-info">
-                                <img src="{{ asset('logos/' . $key . '-logo.' . ($key === 'lbank' ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
+                                <img src="{{ asset('logos/' . $key . '-logo.' . (in_array($key, ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
                                     <h4 style="margin: 0;">{{ $exchange['name'] }}</h4>
                                 </div>
@@ -521,6 +532,7 @@ function selectExchangeOwn(exchangeName, color) {
 
     // Show credentials form
     document.getElementById('credentials-form').classList.remove('hidden');
+    document.querySelectorAll('.weex-passphrase').forEach(element => element.style.display = exchangeName === 'weex' ? '' : 'none');
 
     // Update form styling to match exchange color
     document.documentElement.style.setProperty('--primary-color', color);
@@ -625,6 +637,7 @@ async function testRealConnectionCreate() {
                 exchange_name: exchangeName,
                 api_key: apiKey,
                 api_secret: apiSecret,
+                api_passphrase: document.getElementById('api_passphrase').value,
                 is_demo: false
             })
         });
@@ -693,6 +706,7 @@ async function testDemoConnectionCreate() {
                 exchange_name: exchangeName,
                 api_key: demoApiKey,
                 api_secret: demoApiSecret,
+                api_passphrase: document.getElementById('demo_api_passphrase').value,
                 is_demo: true
             })
         });

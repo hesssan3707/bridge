@@ -271,6 +271,14 @@
                 @enderror
             </div>
 
+            @if($exchange->exchange_name === 'weex')
+            <div class="form-group">
+                <label for="api_passphrase">API Passphrase واقعی WEEX:</label>
+                <input id="api_passphrase" type="password" name="api_passphrase" autocomplete="new-password">
+                @error('api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
+            </div>
+            @endif
+
             <!-- Demo Credentials Section -->
 
             @if($exchange->supportsDemo())
@@ -301,6 +309,14 @@
                         </span>
                     @enderror
                 </div>
+                @if($exchange->exchange_name === 'weex')
+                <div class="form-group">
+                    <label for="demo_api_passphrase">API Passphrase دمو WEEX:</label>
+                    <input id="demo_api_passphrase" type="password" name="demo_api_passphrase" autocomplete="new-password">
+                    @error('demo_api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
+                    <small>دموی WEEX فقط برای فیوچرز در دسترس است.</small>
+                </div>
+                @endif
             </div>
             @else
                 <small style="color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
@@ -406,7 +422,8 @@ async function testRealConnectionEdit() {
             },
             body: JSON.stringify({
                 api_key: apiKey,
-                api_secret: apiSecret
+                api_secret: apiSecret,
+                api_passphrase: document.getElementById('api_passphrase')?.value
             })
         });
 
@@ -472,7 +489,8 @@ async function testDemoConnectionEdit() {
             },
             body: JSON.stringify({
                 demo_api_key: demoApiKey,
-                demo_api_secret: demoApiSecret
+                demo_api_secret: demoApiSecret,
+                demo_api_passphrase: document.getElementById('demo_api_passphrase')?.value
             })
         });
 

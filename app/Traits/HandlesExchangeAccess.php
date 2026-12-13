@@ -177,7 +177,8 @@ trait HandlesExchangeAccess
                 $userExchange->exchange_name,
                 $credentials['api_key'],
                 $credentials['api_secret'],
-                $credentials['is_demo']
+                $credentials['is_demo'],
+                $credentials['api_passphrase'] ?? null
             );
             
             $validation = $exchangeService->validateAPIAccess();

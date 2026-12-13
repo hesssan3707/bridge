@@ -25,6 +25,7 @@ class FuturesFundingSnapshotsSync extends Command
             $symbols = ['BTCUSDT', 'ETHUSDT'];
         }
 
+        $symbols = array_values(array_intersect($symbols, \App\Models\ManagedMarket::activeSymbols()));
         if (empty($symbols)) {
             $this->error('هیچ نمادی برای پردازش وجود ندارد.');
             return 1;
@@ -42,6 +43,8 @@ class FuturesFundingSnapshotsSync extends Command
         } else {
             $exchanges = $allExchanges;
         }
+
+        $exchanges = array_values(array_filter($exchanges, [\App\Models\ExchangeAvailability::class, 'enabled']));
 
         foreach ($exchanges as $exchange) {
             $this->info('در حال همگام‌سازی برای صرافی ' . $exchange . '...');

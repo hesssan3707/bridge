@@ -82,8 +82,10 @@ class ExchangeController extends Controller
             'exchange_name' => 'required|string|in:' . implode(',', ExchangeFactory::getSupportedExchanges()),
             'api_key' => 'nullable|string|min:8',
             'api_secret' => 'nullable|string|min:8',
+            'api_passphrase' => 'nullable|string|max:255',
             'demo_api_key' => 'nullable|string|min:8',
             'demo_api_secret' => 'nullable|string|min:8',
+            'demo_api_passphrase' => 'nullable|string|max:255',
             'reason' => 'nullable|string|max:500',
         ]);
 
@@ -92,6 +94,11 @@ class ExchangeController extends Controller
             $demoSupported = UserExchange::$exchanges[$request->exchange_name]['demo_supported'] ?? true;
             $hasRealCredentials = !empty($request->api_key) && !empty($request->api_secret);
             $hasDemoCredentials = !empty($request->demo_api_key) && !empty($request->demo_api_secret);
+
+            if ($request->exchange_name === 'weex') {
+                if ($hasRealCredentials && !$request->filled('api_passphrase')) $validator->errors()->add('api_passphrase', 'Passphrase حساب واقعی WEEX الزامی است.');
+                if ($hasDemoCredentials && !$request->filled('demo_api_passphrase')) $validator->errors()->add('demo_api_passphrase', 'Passphrase حساب دمو WEEX الزامی است.');
+            }
 
             if (!$demoSupported && (!empty($request->demo_api_key) || !empty($request->demo_api_secret))) {
                 $validator->errors()->add('demo_credentials', 'Demo credentials are not supported for this exchange.');
@@ -135,8 +142,10 @@ class ExchangeController extends Controller
                     $existing->update([
                         'api_key' => $request->api_key,
                         'api_secret' => $request->api_secret,
+                        'api_passphrase' => $request->api_passphrase,
                         'demo_api_key' => $request->demo_api_key,
                         'demo_api_secret' => $request->demo_api_secret,
+                        'demo_api_passphrase' => $request->demo_api_passphrase,
                         'status' => 'pending',
                         'activation_requested_at' => now(),
                         'user_reason' => $request->reason,
@@ -151,7 +160,9 @@ class ExchangeController extends Controller
                         $request->api_secret,
                         $request->reason,
                         $request->demo_api_key,
-                        $request->demo_api_secret
+                        $request->demo_api_secret,
+                        $request->api_passphrase,
+                        $request->demo_api_passphrase
                     );
                 }
             });
@@ -288,7 +299,7 @@ class ExchangeController extends Controller
 
 
             // Test with real credentials using ExchangeFactory
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, false);
+            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, false, $request->input('api_passphrase') ?: $exchange->api_passphrase);
             $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
             
             if (isset($balance['list'][0])) {
@@ -343,7 +354,7 @@ class ExchangeController extends Controller
 
 
             // Test with demo credentials using ExchangeFactory
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $demoApiKey, $demoApiSecret, true);
+            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $demoApiKey, $demoApiSecret, true, $request->input('demo_api_passphrase') ?: $exchange->demo_api_passphrase);
             $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
             
             if (isset($balance['list'][0])) {
@@ -377,6 +388,7 @@ class ExchangeController extends Controller
                 'exchange_name' => 'required|string|in:' . implode(',', ExchangeFactory::getSupportedExchanges()),
                 'api_key' => 'required|string|min:8',
                 'api_secret' => 'required|string|min:8',
+                'api_passphrase' => 'required_if:exchange_name,weex|nullable|string|max:255',
                 'is_demo' => 'boolean'
             ]);
 
@@ -395,7 +407,7 @@ class ExchangeController extends Controller
 
 
             // Use ExchangeFactory::create for proper connection testing
-            $exchangeService = ExchangeFactory::create($exchangeName, $apiKey, $apiSecret, $isDemo);
+            $exchangeService = ExchangeFactory::create($exchangeName, $apiKey, $apiSecret, $isDemo, $request->input('api_passphrase'));
             
             // Test connection by checking wallet balance
             // Different exchanges use different account types
@@ -463,8 +475,10 @@ class ExchangeController extends Controller
         $validator = Validator::make($request->all(), [
             'api_key' => 'nullable|string|min:8',
             'api_secret' => 'nullable|string|min:8',
+            'api_passphrase' => 'nullable|string|max:255',
             'demo_api_key' => 'nullable|string|min:8',
             'demo_api_secret' => 'nullable|string|min:8',
+            'demo_api_passphrase' => 'nullable|string|max:255',
             'reason' => 'nullable|string|max:500',
         ]);
 
@@ -473,6 +487,10 @@ class ExchangeController extends Controller
             $demoSupported = $exchange->supportsDemo();
             $hasRealCredentials = !empty($request->api_key) && !empty($request->api_secret);
             $hasDemoCredentials = $demoSupported && !empty($request->demo_api_key) && !empty($request->demo_api_secret);
+            if ($exchange->exchange_name === 'weex') {
+                if ($hasRealCredentials && !$request->filled('api_passphrase')) $validator->errors()->add('api_passphrase', 'Passphrase حساب واقعی WEEX الزامی است.');
+                if ($hasDemoCredentials && !$request->filled('demo_api_passphrase')) $validator->errors()->add('demo_api_passphrase', 'Passphrase حساب دمو WEEX الزامی است.');
+            }
             $hasExistingRealCredentials = $exchange->hasRealCredentials();
             $hasExistingDemoCredentials = $demoSupported && $exchange->hasDemoCredentials();
 
@@ -521,6 +539,7 @@ class ExchangeController extends Controller
             if ($hasRealCredentials) {
                 $updateData['api_key'] = $request->api_key;
                 $updateData['api_secret'] = $request->api_secret;
+                $updateData['api_passphrase'] = $request->api_passphrase;
             }
 
             // Only update demo credentials if provided
@@ -528,6 +547,7 @@ class ExchangeController extends Controller
             if ($hasDemoCredentials) {
                 $updateData['demo_api_key'] = $request->demo_api_key;
                 $updateData['demo_api_secret'] = $request->demo_api_secret;
+                $updateData['demo_api_passphrase'] = $request->demo_api_passphrase;
             }
 
             // Deactivate exchange and request new approval

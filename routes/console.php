@@ -22,13 +22,17 @@ Artisan::command('inspire', function () {
 
 Schedule::command('prices:save')
     ->everyMinute()
-    ->withoutOverlapping(2)
     ->runInBackground();
 
-Schedule::command('prices:live')
-    ->everyMinute()
-    ->withoutOverlapping(2)
-    ->runInBackground();
+Artisan::command('prices:prune-candles', function () {
+    $cutoff = now('UTC')->subMonthNoOverflow()->format('Y-m-d H:i:s');
+    $deleted = DB::table('prices')->whereIn('timeframe', ['1m', '5m', '15m', '1h', '4h', '1d'])
+        ->whereNotNull('open')->whereNotNull('high')->whereNotNull('low')
+        ->where('timestamp', '<', $cutoff)->delete();
+    $this->info("Deleted {$deleted} expired candle records.");
+})->purpose('Remove candle records older than one month');
+
+Schedule::command('prices:prune-candles')->dailyAt('00:00')->timezone('Asia/Tehran')->withoutOverlapping();
 
 Artisan::command('economic-news:prune', function () {
     $deleted = DB::table('economic_news')->where('event_at', '<', now()->utc()->subMonth())->delete();

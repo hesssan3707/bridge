@@ -74,11 +74,19 @@
                                     <input type="text" name="api_key" placeholder="کلید API واقعی را وارد کنید" required>
                                     <label style="margin-top:8px;">API Secret واقعی:</label>
                                     <input type="text" name="api_secret" placeholder="کلید محرمانه واقعی را وارد کنید" required>
+                                    @if($req->exchange_name === 'weex')
+                                        <label style="margin-top:8px;">API Passphrase:</label>
+                                        <input type="password" name="api_passphrase" autocomplete="off" required>
+                                    @endif
                                 @else
                                     <label>Demo API Key:</label>
                                     <input type="text" name="demo_api_key" placeholder="کلید API دمو را وارد کنید" required>
                                     <label style="margin-top:8px;">Demo API Secret:</label>
                                     <input type="text" name="demo_api_secret" placeholder="کلید محرمانه دمو را وارد کنید" required>
+                                    @if($req->exchange_name === 'weex')
+                                        <label style="margin-top:8px;">Demo API Passphrase:</label>
+                                        <input type="password" name="demo_api_passphrase" autocomplete="off" required>
+                                    @endif
                                 @endif
                                 <label style="margin-top:8px;">یادداشت مدیر (اختیاری):</label>
                                 <textarea name="admin_notes" rows="3" placeholder="توضیحات یا یادداشت برای این درخواست..."></textarea>

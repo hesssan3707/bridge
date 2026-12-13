@@ -95,7 +95,8 @@ class DemoSpotOrderLifecycleManager extends Command
                 $userExchange->exchange_name,
                 $userExchange->demo_api_key,
                 $userExchange->demo_api_secret,
-                true // Demo mode
+                true, // Demo mode
+                $userExchange->demo_api_passphrase
             );
 
             // Test connection by trying to get account info
@@ -291,6 +292,7 @@ class DemoSpotOrderLifecycleManager extends Command
                 break;
 
             case 'lbank':
+            case 'weex':
                 $normalized['status'] = $item['orderStatus'] ?? ($item['status'] ?? null);
                 $normalized['filled'] = isset($item['cumExecQty']) ? (float) $item['cumExecQty'] : (isset($item['executedQty']) ? (float) $item['executedQty'] : null);
                 $normalized['average'] = isset($item['avgPrice']) ? (float) $item['avgPrice'] : null;

@@ -11,7 +11,7 @@ class ExchangeConfigService
      */
     public static function getAllExchanges(): array
     {
-        return UserExchange::$exchanges;
+        return UserExchange::getAvailableExchanges();
     }
 
     /**
@@ -19,7 +19,7 @@ class ExchangeConfigService
      */
     public static function getExchangeConfig(string $exchangeName): ?array
     {
-        return UserExchange::$exchanges[strtolower($exchangeName)] ?? null;
+        return self::getAllExchanges()[strtolower($exchangeName)] ?? null;
     }
 
     /**

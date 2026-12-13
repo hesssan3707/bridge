@@ -187,15 +187,11 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="switch">
-                            <input type="checkbox" name="base_market_switch" id="base_market_switch" {{ $baseMarket == 'ETHUSDT' ? 'checked' : '' }}>
-                            <span class="slider round"></span>
-                            <div class="switch-labels">
-                                <span>BTC</span>
-                                <span>ETH</span>
-                            </div>
-                        </label>
-                        <input type="hidden" name="base_market" id="base_market" value="{{ $baseMarket }}">
+                        <select name="base_market" id="base_market" onchange="this.form.submit()">
+                            @foreach($baseMarkets as $market)
+                                <option value="{{ $market }}" {{ $baseMarket === $market ? 'selected' : '' }}>{{ $market }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
             </form>
@@ -283,19 +279,9 @@
     document.addEventListener('DOMContentLoaded', function () {
         const form = document.getElementById('strategy-form');
         const altcoinSelect = document.getElementById('altcoin');
-        const baseMarketSwitch = document.getElementById('base_market_switch');
-        const baseMarketInput = document.getElementById('base_market');
 
         altcoinSelect.addEventListener('change', () => form.submit());
 
-        baseMarketSwitch.addEventListener('change', () => {
-            if (baseMarketSwitch.checked) {
-                baseMarketInput.value = 'ETHUSDT';
-            } else {
-                baseMarketInput.value = 'BTCUSDT';
-            }
-            form.submit();
-        });
     });
 </script>
 @endpush

@@ -129,7 +129,8 @@ class FuturesOrderEnforcer extends Command
                 $userExchange->exchange_name,
                 $userExchange->api_key,
                 $userExchange->api_secret,
-                false // Real mode
+                false, // Real mode
+                $userExchange->api_passphrase
             );
 
             // Get user's selected market
@@ -699,7 +700,8 @@ class FuturesOrderEnforcer extends Command
                 $userExchange->exchange_name,
                 $userExchange->api_key,
                 $userExchange->api_secret,
-                false
+                false,
+                $userExchange->api_passphrase
             );
 
             $symbol = $user->selected_market;

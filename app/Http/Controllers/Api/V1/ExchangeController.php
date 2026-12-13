@@ -27,9 +27,10 @@ class ExchangeController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'exchange_name' => 'required|string|in:bybit,bingx,binance,lbank',
+            'exchange_name' => ['required', 'string', \Illuminate\Validation\Rule::in(ExchangeFactory::getSupportedExchanges())],
             'api_key' => 'required|string',
             'api_secret' => 'required|string',
+            'api_passphrase' => 'required_if:exchange_name,weex|nullable|string|max:255',
             'password' => 'nullable|string',
         ]);
 
@@ -38,6 +39,7 @@ class ExchangeController extends Controller
             'exchange_name' => $validated['exchange_name'],
             'api_key' => $validated['api_key'],
             'api_secret' => $validated['api_secret'],
+            'api_passphrase' => $validated['api_passphrase'] ?? null,
             'password' => $validated['password'] ?? null,
             'is_active' => false,
         ]);
@@ -54,14 +56,19 @@ class ExchangeController extends Controller
         $validated = $request->validate([
             'api_key' => 'nullable|string|min:8',
             'api_secret' => 'nullable|string|min:8',
+            'api_passphrase' => 'nullable|string|max:255',
             'demo_api_key' => 'nullable|string|min:8',
             'demo_api_secret' => 'nullable|string|min:8',
+            'demo_api_passphrase' => 'nullable|string|max:255',
             'password' => 'nullable|string',
         ]);
 
         // Custom validation: ensure complete credential pairs and at least one set exists
         $hasRealCredentials = !empty($validated['api_key']) && !empty($validated['api_secret']);
         $hasDemoCredentials = !empty($validated['demo_api_key']) && !empty($validated['demo_api_secret']);
+        if ($exchange->exchange_name === 'weex' && (($hasRealCredentials && empty($validated['api_passphrase'])) || ($hasDemoCredentials && empty($validated['demo_api_passphrase'])))) {
+            return response()->json(['success' => false, 'message' => 'A passphrase is required for WEEX credentials.'], 422);
+        }
         $hasExistingRealCredentials = $exchange->hasRealCredentials();
         $hasExistingDemoCredentials = $exchange->hasDemoCredentials();
 
@@ -104,12 +111,14 @@ class ExchangeController extends Controller
             if ($hasRealCredentials) {
                 $updateData['api_key'] = $validated['api_key'];
                 $updateData['api_secret'] = $validated['api_secret'];
+                $updateData['api_passphrase'] = $validated['api_passphrase'] ?? null;
             }
 
             // Only update demo credentials if provided
             if ($hasDemoCredentials) {
                 $updateData['demo_api_key'] = $validated['demo_api_key'];
                 $updateData['demo_api_secret'] = $validated['demo_api_secret'];
+                $updateData['demo_api_passphrase'] = $validated['demo_api_passphrase'] ?? null;
             }
 
             // Always update password if provided
@@ -198,6 +207,7 @@ class ExchangeController extends Controller
             }
             $apiKey = $exchange->demo_api_key;
             $apiSecret = $exchange->demo_api_secret;
+            $apiPassphrase = $exchange->demo_api_passphrase;
             $credentialType = 'demo';
         } else {
             if (!$exchange->hasRealCredentials()) {
@@ -208,6 +218,7 @@ class ExchangeController extends Controller
             }
             $apiKey = $exchange->api_key;
             $apiSecret = $exchange->api_secret;
+            $apiPassphrase = $exchange->api_passphrase;
             $credentialType = 'real';
         }
 
@@ -221,7 +232,7 @@ class ExchangeController extends Controller
             }
             
             $isDemo = ($testType === 'demo');
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, $isDemo);
+            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, $isDemo, $apiPassphrase);
             $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
             if (isset($balance['list'][0])) {
                 return response()->json([

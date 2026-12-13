@@ -6,8 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Price;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class PriceController extends Controller
 {
@@ -42,28 +40,9 @@ class PriceController extends Controller
         }, array_filter($inputCurrencies));
 
         // Get all existing markets from DB
-        $existingMarkets = Price::distinct()->pluck('market')->toArray();
+        $enabled = \App\Models\ExchangeAvailability::enabled('bybit');
+        $existingMarkets = $enabled ? Price::where('exchange', 'bybit')->distinct()->pluck('market')->toArray() : [];
 
-        // Identify missing markets that user requested but we don't have
-        $missingMarkets = array_diff($requestedMarkets, $existingMarkets);
-
-        // Fetch and store missing markets from Binance
-        foreach ($missingMarkets as $market) {
-            $price = $this->fetchBinancePrice($market);
-            if ($price !== null) {
-                Price::create([
-                    'market' => $market,
-                    'timeframe' => '1m', // Default timeframe
-                    'price' => $price,
-                    'timestamp' => Carbon::now(),
-                ]);
-            }
-        }
-
-        // Final list of markets to return: All existing DB markets + requested markets (which are now in DB if valid)
-        // Re-fetch existing markets in case we just added some, or just merge arrays
-        // Actually, "Return all currencies that already exist... plus any... we don't have yet".
-        // This effectively means: All unique markets from (DB + Request).
         $allMarkets = array_unique(array_merge($existingMarkets, $requestedMarkets));
         sort($allMarkets);
 
@@ -73,7 +52,7 @@ class PriceController extends Controller
             $currency = str_replace('USDT', '', $market); // Simple display name
 
             // Define time points
-            $now = Carbon::now();
+            $now = Carbon::now('UTC');
             $timePoints = [
                 'latest' => $now,
                 '15m_ago' => $now->copy()->subMinutes(15),
@@ -89,7 +68,10 @@ class PriceController extends Controller
             ];
 
             foreach ($timePoints as $label => $time) {
-                $query = Price::where('market', $market);
+                $query = Price::where('exchange', 'bybit')->where('market', $market);
+                if (!$enabled) {
+                    $query->whereRaw('1 = 0');
+                }
                 
                 if ($label === 'latest') {
                     $priceRecord = $query->orderBy('timestamp', 'desc')->first();
@@ -137,28 +119,4 @@ class PriceController extends Controller
         ]);
     }
 
-    /**
-     * Fetch latest price from Binance API
-     * 
-     * @param string $symbol
-     * @return float|null
-     */
-    private function fetchBinancePrice($symbol)
-    {
-        try {
-            // Binance public API endpoint for ticker price
-            $response = Http::get("https://api.binance.com/api/v3/ticker/price", [
-                'symbol' => $symbol
-            ]);
-
-            if ($response->successful()) {
-                $data = $response->json();
-                return isset($data['price']) ? (float) $data['price'] : null;
-            }
-        } catch (\Exception $e) {
-            Log::error("Failed to fetch Binance price for {$symbol}: " . $e->getMessage());
-        }
-
-        return null;
-    }
 }

@@ -1892,14 +1892,27 @@ class FuturesController extends Controller
         $validated = $request->validate([
             'symbol' => ['required', 'string', 'regex:/^[A-Z0-9]{3,20}$/'],
             'timeframe' => ['nullable', 'string', 'max:10'],
+            'before' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $symbol = strtoupper($validated['symbol']);
+        $currentExchange = $request->user()?->getCurrentExchange();
+        $exchange = $currentExchange && $currentExchange->is_active
+            ? strtolower($currentExchange->exchange_name)
+            : 'bybit';
         $candleQuery = Price::query()
+            ->where('exchange', $exchange)
             ->where('market', $symbol)
             ->whereNotNull('open')
             ->whereNotNull('high')
-            ->whereNotNull('low');
+            ->whereNotNull('low')
+            ->where('open', '>', 0)->where('low', '>', 0)->where('price', '>', 0)
+            ->whereColumn('high', '>=', 'open')->whereColumn('high', '>=', 'low')->whereColumn('high', '>=', 'price')
+            ->whereColumn('low', '<=', 'open')->whereColumn('low', '<=', 'price');
+
+        if (!\App\Models\ExchangeAvailability::enabled($exchange)) {
+            $candleQuery->whereRaw('1 = 0');
+        }
 
         $timeframes = (clone $candleQuery)->distinct()->pluck('timeframe')->all();
         $timeframeSeconds = static function (string $timeframe): int {
@@ -1926,6 +1939,7 @@ class FuturesController extends Controller
                 'success' => true,
                 'data' => [
                     'market' => $symbol,
+                    'exchange' => $exchange,
                     'timeframes' => [],
                     'timeframe' => null,
                     'candles' => [],
@@ -1940,13 +1954,17 @@ class FuturesController extends Controller
             ? $requestedTimeframe
             : (in_array('5m', $timeframes, true) ? '5m' : $timeframes[0]);
 
-        $records = (clone $candleQuery)
-            ->where('timeframe', $timeframe)
-            ->orderByDesc('timestamp')
-            ->limit(500)
-            ->get(['timestamp', 'open', 'high', 'low', 'price', 'updated_at'])
-            ->reverse()
-            ->unique(static fn (Price $record) => $record->timestamp->getTimestamp())
+        $pageQuery = (clone $candleQuery)->where('timeframe', $timeframe);
+        if (!empty($validated['before'])) {
+            $timezone = in_array($exchange, ['bybit', 'weex'], true) ? 'UTC' : config('app.timezone');
+            $pageQuery->where('timestamp', '<', \Carbon\Carbon::createFromTimestamp((int) $validated['before'], $timezone)->format('Y-m-d H:i:s'));
+        }
+        $ids = $pageQuery->selectRaw('MAX(id) AS id, timestamp')
+            ->groupBy('timestamp')->orderByDesc('timestamp')->limit(301)->get();
+        $hasMore = $ids->count() > 300;
+        $records = Price::query()->whereIn('id', $ids->take(300)->pluck('id'))
+            ->orderBy('timestamp')
+            ->get(['exchange', 'timestamp', 'open', 'high', 'low', 'price', 'updated_at'])
             ->values();
 
         $candles = $records->map(static function (Price $record): array {
@@ -1963,9 +1981,11 @@ class FuturesController extends Controller
             'success' => true,
             'data' => [
                 'market' => $symbol,
+                'exchange' => $exchange,
                 'timeframes' => $timeframes,
                 'timeframe' => $timeframe,
                 'candles' => $candles,
+                'has_more' => $hasMore,
                 'last_updated_at' => $records->last()?->updated_at?->toIso8601String(),
             ],
         ])->header('Cache-Control', 'no-store');
@@ -2343,7 +2363,7 @@ class FuturesController extends Controller
                         }
                     }
                 }
-            } elseif ($name === 'lbank') {
+            } elseif (in_array($name, ['lbank', 'weex'], true)) {
                 $rows = is_array($raw) && isset($raw['list']) ? $raw['list'] : (array) $raw;
                 foreach ($rows as $row) {
                     if (!is_array($row)) {

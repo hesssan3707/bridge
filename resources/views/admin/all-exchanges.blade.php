@@ -725,8 +725,10 @@ function testRealConnection(exchangeId) {
         button.title = originalLabel;
         button.querySelector('i')?.classList.remove('fa-spin');
 
-        if (data.success) {
+        if (data.success && data.overall_success) {
             modernAlert('موفقیت', `نتیجه تست حساب واقعی: ${data.message}`, 'success');
+        } else if (data.success) {
+            modernAlert('نیاز به بررسی', data.message, 'warning');
         } else {
             modernAlert('خطا', `خطا در تست حساب واقعی: ${data.message}`, 'error');
         }
@@ -770,8 +772,10 @@ function testDemoConnection(exchangeId) {
         button.title = originalLabel;
         button.querySelector('i')?.classList.remove('fa-spin');
 
-        if (data.success) {
+        if (data.success && data.overall_success) {
             modernAlert('موفقیت', `نتیجه تست حساب دمو: ${data.message}`, 'success');
+        } else if (data.success) {
+            modernAlert('نیاز به بررسی', data.message, 'warning');
         } else {
             modernAlert('خطا', `خطا در تست حساب دمو: ${data.message}`, 'error');
         }

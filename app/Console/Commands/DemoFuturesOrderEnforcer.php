@@ -131,7 +131,8 @@ class DemoFuturesOrderEnforcer extends Command
                 $userExchange->exchange_name,
                 $userExchange->demo_api_key,
                 $userExchange->demo_api_secret,
-                true // Demo mode
+                true, // Demo mode
+                $userExchange->demo_api_passphrase
             );
 
             // Get user's selected market
@@ -619,7 +620,8 @@ class DemoFuturesOrderEnforcer extends Command
                 $userExchange->exchange_name,
                 $userExchange->demo_api_key,
                 $userExchange->demo_api_secret,
-                true
+                true,
+                $userExchange->demo_api_passphrase
             );
 
             $symbol = $user->selected_market;

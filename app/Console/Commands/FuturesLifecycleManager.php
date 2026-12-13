@@ -98,7 +98,8 @@ class FuturesLifecycleManager extends Command
                 $userExchange->exchange_name,
                 $userExchange->api_key,
                 $userExchange->api_secret,
-                false // Real mode
+                false, // Real mode
+                $userExchange->api_passphrase
             );
 
             // Test connection by trying to get account info
@@ -426,6 +427,7 @@ class FuturesLifecycleManager extends Command
                 return $exchangeOrder['orderId'] ?? null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['orderId'] ?? null;
             case 'bingx':
                 return $exchangeOrder['orderId'] ?? null;
@@ -444,6 +446,7 @@ class FuturesLifecycleManager extends Command
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['orderStatus'] ?? 'UNKNOWN';
             case 'bingx':
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
@@ -462,6 +465,7 @@ class FuturesLifecycleManager extends Command
                 return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return isset($exchangeOrder['cumExecQty']) ? (float)$exchangeOrder['cumExecQty'] : null;
             case 'bingx':
                 return isset($exchangeOrder['executedQty']) ? (float)$exchangeOrder['executedQty'] : null;
@@ -480,6 +484,7 @@ class FuturesLifecycleManager extends Command
                 return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null;
             case 'bingx':
                 return isset($exchangeOrder['avgPrice']) ? (float)$exchangeOrder['avgPrice'] : null;
@@ -507,6 +512,7 @@ class FuturesLifecycleManager extends Command
                 return $exchangeOrder['side'] ?? null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['side'] ?? null;
             case 'bingx':
                 return $exchangeOrder['side'] ?? null;

@@ -357,7 +357,7 @@
                 <div class="exchange-header">
                     <div class="exchange-info">
                         <div class="exchange-logo">
-                            <img src="{{ asset('logos/' . strtolower($req->exchange_name) . '-logo.png') }}" alt="{{ subStr($req->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
+                            <img src="{{ asset('logos/' . strtolower($req->exchange_name) . '-logo.' . (in_array(strtolower($req->exchange_name), ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($req->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $req->exchange_color }};">
                         </div>
                         <div class="exchange-title">
                             <h3>{{ $req->exchange_display_name }}</h3>
@@ -438,7 +438,7 @@
                 <div class="exchange-header">
                     <div class="exchange-info">
                         <div class="exchange-logo">
-                            <img src="{{ asset('logos/' . strtolower($exchange->exchange_display_name) . '-logo.png') }}" alt="{{ subStr($exchange->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange->exchange_color }};">
+                            <img src="{{ asset('logos/' . strtolower($exchange->exchange_name) . '-logo.' . (in_array(strtolower($exchange->exchange_name), ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($exchange->exchange_display_name , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange->exchange_color }};">
                         </div>
                         <div class="exchange-title">
                             <h3>{{ $exchange->exchange_display_name }}</h3>

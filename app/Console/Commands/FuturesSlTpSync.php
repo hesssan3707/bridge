@@ -95,7 +95,8 @@ class FuturesSlTpSync extends Command
                 $userExchange->exchange_name,
                 $userExchange->api_key,
                 $userExchange->api_secret,
-                false // Real mode
+                false, // Real mode
+                $userExchange->api_passphrase
             );
 
             // Get all NOT-CLOSED trades for this user exchange (real mode)

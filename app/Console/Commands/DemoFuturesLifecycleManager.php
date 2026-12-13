@@ -106,7 +106,8 @@ class DemoFuturesLifecycleManager extends Command
                 $userExchange->exchange_name,
                 $userExchange->demo_api_key,
                 $userExchange->demo_api_secret,
-                true // Demo mode
+                true, // Demo mode
+                $userExchange->demo_api_passphrase
             );
 
             // Test connection by trying to get account info
@@ -553,6 +554,7 @@ class DemoFuturesLifecycleManager extends Command
                 return $exchangeOrder['orderId'] ?? null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['orderId'] ?? null;
             case 'bingx':
                 return $exchangeOrder['orderId'] ?? null;
@@ -571,6 +573,7 @@ class DemoFuturesLifecycleManager extends Command
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['orderStatus'] ?? 'UNKNOWN';
             case 'bingx':
                 return $exchangeOrder['status'] ?? 'UNKNOWN';
@@ -589,6 +592,7 @@ class DemoFuturesLifecycleManager extends Command
                 return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return isset($exchangeOrder['cumExecQty']) ? (float) $exchangeOrder['cumExecQty'] : null;
             case 'bingx':
                 return isset($exchangeOrder['executedQty']) ? (float) $exchangeOrder['executedQty'] : null;
@@ -607,6 +611,7 @@ class DemoFuturesLifecycleManager extends Command
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
             case 'bingx':
                 return isset($exchangeOrder['avgPrice']) ? (float) $exchangeOrder['avgPrice'] : null;
@@ -633,6 +638,7 @@ class DemoFuturesLifecycleManager extends Command
                 return $exchangeOrder['side'] ?? null;
             case 'bybit':
             case 'lbank':
+            case 'weex':
                 return $exchangeOrder['side'] ?? null;
             case 'bingx':
                 return $exchangeOrder['side'] ?? null;

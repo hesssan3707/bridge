@@ -14,7 +14,7 @@ class ExchangeFactory
     /**
      * Create an exchange API service instance based on exchange name
      */
-    public static function create(string $exchangeName, ?string $apiKey = null, ?string $apiSecret = null, ?bool $isDemo = null): ExchangeApiServiceInterface
+    public static function create(string $exchangeName, ?string $apiKey = null, ?string $apiSecret = null, ?bool $isDemo = null, ?string $passphrase = null): ExchangeApiServiceInterface
     {
         switch (strtolower($exchangeName)) {
             case 'bybit':
@@ -31,6 +31,11 @@ class ExchangeFactory
 
             case 'lbank':
                 $service = new LBankApiService($isDemo);
+                break;
+
+            case 'weex':
+                $service = new WeexApiService($isDemo);
+                $service->setPassphrase($passphrase);
                 break;
                 
             default:
@@ -61,7 +66,8 @@ class ExchangeFactory
             $userExchange->exchange_name,
             $credentials['api_key'],
             $credentials['api_secret'],
-            $credentials['is_demo']
+            $credentials['is_demo'],
+            $credentials['api_passphrase'] ?? null
         );
 
         return $service;
@@ -83,7 +89,8 @@ class ExchangeFactory
             $userExchange->exchange_name,
             $credentials['api_key'],
             $credentials['api_secret'],
-            $credentials['is_demo']
+            $credentials['is_demo'],
+            $credentials['api_passphrase'] ?? null
         );
 
         return $service;
@@ -138,7 +145,7 @@ class ExchangeFactory
      */
     public static function getSupportedExchanges(): array
     {
-        return ['bybit', 'binance', 'bingx', 'lbank'];
+        return array_keys(UserExchange::getAvailableExchanges());
     }
 
     /**

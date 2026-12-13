@@ -6,37 +6,45 @@
 <style>
     .ttl-page { max-width: 1400px; margin: 24px auto; padding: 0 18px; color: #e2e8f0; }
     .ttl-card { background: #111827; border: 1px solid #263449; border-radius: 16px; padding: 22px; margin-bottom: 18px; }
-    .ttl-tabs { display:flex; gap:10px; padding:0; margin-bottom:18px; }
-    .ttl-tab-button { position:relative; display:grid; place-items:center; flex:0 0 50px; width:50px; height:50px; padding:0; color:#cbd5e1; background:#0f172a; border:1px solid #334155; border-radius:10px; cursor:pointer; }
-    .ttl-tab-button svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .ttl-tabs { display:flex; gap:8px; padding:0; }
+    .ttl-tab-button { position:relative; display:grid; place-items:center; flex:0 0 38px; width:38px; height:38px; padding:0; color:#cbd5e1; background:#0f172a; border:1px solid #334155; border-radius:9px; cursor:pointer; }
+    .ttl-tab-button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-tab-button[aria-selected="true"] { color:#fff; background:#1e293b; border-color:#334155; }
     .ttl-tab-button.has-alert { color:#fecaca; border-color:#ef4444; background:rgba(127,29,29,.36); animation:ttl-news-pulse 1.2s ease-in-out infinite; }
     .ttl-tab-button.has-alert[aria-selected="true"] { background:rgba(153,27,27,.55); }
     .ttl-alert-mark { position:absolute; top:-6px; right:-6px; display:inline-grid; place-items:center; min-width:19px; height:19px; padding:0 4px; color:#fff; background:#dc2626; border:2px solid #111827; border-radius:999px; font-size:.7rem; font-weight:800; }
     .ttl-alert-mark[hidden], .ttl-news-alert[hidden] { display:none; }
     @keyframes ttl-news-pulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.16); } }
-    .ttl-chart-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0 12px; }
+    .ttl-chart-toolbar { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:12px; margin-bottom:18px; }
+    .ttl-chart-controls { display:contents; }
+    .ttl-chart-controls[hidden] { display:none; }
     .ttl-status { color:#94a3b8; font-size:.9rem; }
-    .ttl-timeframes { display:flex; gap:6px; flex-wrap:wrap; }
+    .ttl-timeframes { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
+    .ttl-market { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:6px 10px; }
     .ttl-timeframes button { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:6px 10px; cursor:pointer; }
     .ttl-timeframes button.active { background:#2563eb; color:white; border-color:#3b82f6; }
-    .ttl-drawing-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-    .ttl-drawing-controls button { width:42px; height:42px; display:grid; place-items:center; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:9px; cursor:pointer; }
-    .ttl-drawing-controls button svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .ttl-drawing-controls { display:flex; justify-self:end; gap:8px; align-items:center; flex-wrap:wrap; }
+    .ttl-drawing-controls button { width:38px; height:38px; display:grid; place-items:center; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:9px; cursor:pointer; }
+    .ttl-drawing-controls button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-drawing-controls button.active { background:#b45309; border-color:#f59e0b; color:white; }
     .ttl-chart-wrap { position:relative; width:100%; }
     #ttl-chart { width:100%; height:480px; }
     #ttl-drawing-layer { position:absolute; z-index:2; inset:0; width:100%; height:100%; pointer-events:none; touch-action:none; }
     #ttl-drawing-layer.interactive { pointer-events:auto; cursor:move; }
     .ttl-lines-list { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
-    .ttl-line-item { display:flex; align-items:center; gap:8px; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:6px 8px; color:#cbd5e1; }
-    .ttl-line-item button { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:5px 9px; cursor:pointer; }
+    .ttl-line-item { display:flex; align-items:center; gap:8px; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:6px 8px; color:#cbd5e1; cursor:pointer; }
+    .ttl-line-select { display:flex; align-items:center; gap:8px; padding:0; color:inherit; background:none; border:0; cursor:pointer; }
+    .ttl-line-remove { display:grid; place-items:center; width:28px; height:28px; padding:0; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; cursor:pointer; }
+    .ttl-line-remove svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-line-color { width:10px; height:10px; border-radius:50%; }
     .ttl-news-table-wrap { overflow-x:auto; }
     .ttl-news-table { width:100%; border-collapse:collapse; min-width:620px; }
     .ttl-news-table th, .ttl-news-table td { padding:11px 12px; border-bottom:1px solid #263449; text-align:right; }
     .ttl-news-table th { color:#94a3b8; font-weight:600; }
     .ttl-empty { padding:14px; color:#fbbf24; text-align:center; }
+    #ttl-empty { position:absolute; z-index:3; inset:0; display:grid; place-items:center; pointer-events:none; color:#94a3b8; }
+    #ttl-empty[hidden] { display:none; }
+    #ttl-empty svg { width:64px; height:64px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-signal { display:flex; align-items:center; gap:12px; color:#cbd5e1; }
     .ttl-signal-mark { width:10px; height:10px; border-radius:50%; background:#64748b; }
     .ttl-result-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px; }
@@ -48,8 +56,8 @@
     .ttl-news-alert { margin:0 0 14px; padding:12px 14px; color:#fee2e2; background:rgba(127,29,29,.45); border:1px solid #ef4444; border-radius:9px; }
     .ttl-rules-placeholder p { margin:0 0 8px; }
     .ttl-rules-placeholder p:last-child { margin-bottom:0; }
-    @media(max-width:800px) { .ttl-result-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-    @media(max-width:640px) { .ttl-page{padding:0 10px}.ttl-card{padding:15px}#ttl-chart{height:360px}.ttl-tabs{gap:8px}.ttl-tab-button{flex-basis:46px;width:46px;height:46px}.ttl-result-grid{gap:8px} }
+    @media(max-width:800px) { .ttl-chart-toolbar { display:flex; flex-wrap:wrap; } .ttl-timeframes { order:3; width:100%; } .ttl-drawing-controls { margin-inline-start:auto; } .ttl-result-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:640px) { .ttl-page{padding:0 10px}.ttl-card{padding:15px}#ttl-chart{height:360px}.ttl-result-grid{gap:8px} }
     @media(prefers-reduced-motion:reduce) { .ttl-tab-button.has-alert { animation:none; } }
 </style>
 @endpush
@@ -57,22 +65,25 @@
 @section('content')
 <main class="ttl-page" dir="rtl">
     <section class="ttl-card ttl-main-card">
-        <div class="ttl-tabs" role="tablist" aria-label="بخش‌های استراتژی">
-            <button id="ttl-tab-chart" class="ttl-tab-button" type="button" role="tab" aria-selected="true" aria-controls="ttl-panel-chart" tabindex="0" aria-label="چارت و نتیجه" title="چارت و نتیجه">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/><path d="M17 5h2v2"/></svg>
-            </button>
-            <button id="ttl-tab-news" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-news" tabindex="-1" aria-label="اخبار" title="اخبار">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 9h8M8 13h3M15 13h1M8 16h3M15 16h1"/></svg>
-                <span id="ttl-news-alert-mark" class="ttl-alert-mark" aria-hidden="true" hidden>!</span>
-            </button>
-            <button id="ttl-tab-rules" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-rules" tabindex="-1" aria-label="قوانین معامله" title="قوانین معامله">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
-            </button>
-        </div>
-
-        <section id="ttl-panel-chart" role="tabpanel" aria-labelledby="ttl-tab-chart">
-            <div class="ttl-chart-toolbar">
-                <span id="ttl-status" class="ttl-status" role="status" aria-live="polite"></span>
+        <div class="ttl-chart-toolbar">
+            <div class="ttl-tabs" role="tablist" aria-label="بخش‌های استراتژی">
+                <button id="ttl-tab-chart" class="ttl-tab-button" type="button" role="tab" aria-selected="true" aria-controls="ttl-panel-chart" tabindex="0" aria-label="چارت و نتیجه" title="چارت و نتیجه">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/><path d="M17 5h2v2"/></svg>
+                </button>
+                <button id="ttl-tab-news" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-news" tabindex="-1" aria-label="اخبار" title="اخبار">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 9h8M8 13h3M15 13h1M8 16h3M15 16h1"/></svg>
+                    <span id="ttl-news-alert-mark" class="ttl-alert-mark" aria-hidden="true" hidden>!</span>
+                </button>
+                <button id="ttl-tab-rules" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-rules" tabindex="-1" aria-label="قوانین معامله" title="قوانین معامله">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+                </button>
+            </div>
+            <div id="ttl-chart-controls" class="ttl-chart-controls">
+                <select id="ttl-market" class="ttl-market" aria-label="بازار">
+                    @foreach($markets as $market)
+                        <option value="{{ $market }}" {{ $market === 'ETHUSDT' ? 'selected' : '' }}>{{ $market }}</option>
+                    @endforeach
+                </select>
                 <div id="ttl-timeframes" class="ttl-timeframes" role="group" aria-label="بازه زمانی نمودار"></div>
                 <div class="ttl-drawing-controls" role="group" aria-label="ابزارهای رسم">
                     <button id="ttl-draw-line" type="button" title="رسم ترندلاین" aria-label="رسم ترندلاین" aria-pressed="false">
@@ -83,15 +94,18 @@
                     </button>
                 </div>
             </div>
+        </div>
+
+        <section id="ttl-panel-chart" role="tabpanel" aria-labelledby="ttl-tab-chart">
+            <span id="ttl-status" class="ttl-status" role="status" aria-live="polite"></span>
             <div class="ttl-chart-wrap" id="ttl-chart-wrap">
                 <div id="ttl-chart"></div>
                 <canvas id="ttl-drawing-layer" aria-label="لایهٔ رسم ترندلاین و محدودهٔ معامله"></canvas>
+                <div id="ttl-empty" class="ttl-empty" role="img" aria-label="داده‌ای برای نمودار موجود نیست" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 16h36M14 25h5M29 25h5M16 33h16M10 6l28 36"/></svg></div>
             </div>
-            <div id="ttl-empty" class="ttl-empty" hidden></div>
             <div id="ttl-lines-list" class="ttl-lines-list" aria-live="polite"></div>
 
-            <section class="ttl-result-section" aria-labelledby="ttl-result-heading">
-                <h2 id="ttl-result-heading">نتیجهٔ معامله</h2>
+            <section class="ttl-result-section" aria-label="نتیجهٔ معامله">
                 <div class="ttl-result-grid" aria-live="polite">
                     <div class="ttl-result-item"><span>جهت معامله</span><strong id="ttl-result-side">در انتظار تعریف قواعد</strong></div>
                     <div class="ttl-result-item"><span>نقطهٔ ورود</span><strong id="ttl-result-entry">—</strong></div>
@@ -126,6 +140,7 @@
 
 @push('scripts')
 <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ asset('js/candle-timeline.js') }}"></script>
 <script>
 (function () {
     const el = document.getElementById('ttl-chart');
@@ -135,6 +150,8 @@
     const status = document.getElementById('ttl-status');
     const empty = document.getElementById('ttl-empty');
     const timeframeBox = document.getElementById('ttl-timeframes');
+    const marketField = document.getElementById('ttl-market');
+    const chartControls = document.getElementById('ttl-chart-controls');
     const linesList = document.getElementById('ttl-lines-list');
     const drawButton = document.getElementById('ttl-draw-line');
     const zoneButton = document.getElementById('ttl-draw-zone');
@@ -157,12 +174,13 @@
         layout: { background: { type: 'solid', color: '#0f172a' }, textColor: '#cbd5e1' },
         grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
         rightPriceScale: { borderColor: '#334155', scaleMargins: { top: 0.1, bottom: 0.1 } },
-        timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false, barSpacing: 6, rightOffset: 8 },
+        timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false, barSpacing: 6, rightOffset: 8, shiftVisibleRangeOnNewBar: false },
         localization: { locale: 'en-US' }
     });
     const series = chart.addCandlestickSeries({ upColor:'#22c55e', downColor:'#ef4444', borderUpColor:'#22c55e', borderDownColor:'#ef4444', wickUpColor:'#22c55e', wickDownColor:'#ef4444' });
 
     function activateTab(name) {
+        chartControls.hidden = name !== 'chart';
         Object.keys(tabButtons).forEach(key => {
             const selected = key === name;
             tabButtons[key].setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -182,6 +200,10 @@
     let timeframe = '5m';
     let requestId = 0;
     let renderedTimeframe = null;
+    let renderedCandles = [];
+    let loadingHistory = false;
+    let hasMoreHistory = false;
+    let polling = false;
     let linesLoaded = false;
     let activeTool = null;
     let pendingAnchor = null;
@@ -191,6 +213,15 @@
     let dragState = null;
     let candleTimes = [];
     const lineColors = ['#f59e0b', '#38bdf8', '#f472b6', '#a78bfa', '#34d399'];
+
+    function timeframeDuration() {
+        const match = /^(\d+)([mhdw])$/.exec(timeframe);
+        return match ? Number(match[1]) * {m:60, h:3600, d:86400, w:604800}[match[2]] : 60;
+    }
+
+    function chartTimeline(candles) {
+        return window.candleTimeline(candles, timeframe);
+    }
 
     function setActiveTool(tool) {
         activeTool = tool;
@@ -228,7 +259,7 @@
         if (low < candleTimes.length && candleTimes[low] === target) {
             return scale.timeToCoordinate(candleTimes[low]);
         }
-        if (candleTimes.length === 1) return scale.timeToCoordinate(candleTimes[0]);
+        if (candleTimes.length === 1) return scale.logicalToCoordinate((target - candleTimes[0]) / timeframeDuration());
 
         const leftIndex = low === 0 ? 0 : Math.min(low - 1, candleTimes.length - 2);
         const rightIndex = leftIndex + 1;
@@ -260,25 +291,12 @@
 
     function shapeGeometry(shape) {
         if (!candleTimes.length) return null;
-        const firstTime = candleTimes[0], lastTime = candleTimes[candleTimes.length - 1];
         const anchors = orderedAnchors(shape);
         const { startTime, startPrice, endTime, endPrice } = anchors;
         if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return null;
-
-        if (shape.shape_type === 'trade_zone') {
-            const visibleStart = Math.max(startTime, firstTime);
-            const visibleEnd = Math.min(endTime, lastTime);
-            if (visibleStart > visibleEnd) return null;
-            const start = pointAt(visibleStart, startPrice);
-            const end = pointAt(visibleEnd, endPrice);
-            return start && end ? { start, end } : null;
-        }
-
-        if (startTime >= endTime || endTime < firstTime || startTime > lastTime) return null;
-        const visibleStart = Math.max(startTime, firstTime);
-        const visibleEnd = Math.min(endTime, lastTime);
-        const start = pointAt(visibleStart, priceOnTrendLine(anchors, visibleStart));
-        const end = pointAt(visibleEnd, priceOnTrendLine(anchors, visibleEnd));
+        if (startTime >= endTime) return null;
+        const start = pointAt(startTime, startPrice);
+        const end = pointAt(endTime, endPrice);
         return start && end ? { start, end } : null;
     }
 
@@ -374,14 +392,18 @@
             const item = document.createElement('div'); item.className = 'ttl-line-item';
             const mark = document.createElement('span'); mark.className = 'ttl-line-color'; mark.style.backgroundColor = color;
             const label = document.createElement('span'); label.textContent = (shape.shape_type === 'trade_zone' ? 'محدودهٔ معامله ' : 'ترندلاین ') + (index + 1);
-            const select = document.createElement('button'); select.type = 'button'; select.textContent = 'انتخاب';
-            select.addEventListener('click', () => {
+            const select = document.createElement('button'); select.type = 'button'; select.className = 'ttl-line-select';
+            select.append(mark, label);
+            item.addEventListener('click', () => {
                 setActiveTool(null);
                 selectedShapeId = Number(shape.id);
                 syncCanvasInput(); drawShapes();
             });
-            const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'حذف';
-            remove.addEventListener('click', async function () {
+            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'ttl-line-remove';
+            remove.setAttribute('aria-label', 'حذف ' + label.textContent); remove.title = 'حذف ' + label.textContent;
+            remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
+            remove.addEventListener('click', async function (event) {
+                event.stopPropagation();
                 try {
                     const response = await fetch(deleteUrlTemplate.replace('__ID__', encodeURIComponent(String(shape.id))), {
                         method: 'DELETE', headers: { 'Accept':'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) }
@@ -390,17 +412,20 @@
                     renderShapes(shapes.filter(item => Number(item.id) !== Number(shape.id)));
                 } catch (_) { await loadTrendLines(true); }
             });
-            item.append(mark, label, select, remove); linesList.appendChild(item);
+            item.append(select, remove); linesList.appendChild(item);
         });
         syncCanvasInput(); drawShapes();
     }
 
     async function loadTrendLines(silent = false) {
+        const symbol = marketField.value;
+        if (!symbol) return;
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.lines.index')), { headers:{Accept:'application/json'}, cache:'no-store' });
+            const response = await fetch(@json(route('strategies.three-trend-lines.lines.index')) + '?symbol=' + encodeURIComponent(symbol), { headers:{Accept:'application/json'}, cache:'no-store' });
             if (!response.ok) throw new Error('load failed');
             const result = await response.json();
             if (!result.success) throw new Error('load failed');
+            if (marketField.value !== symbol) return;
             renderShapes(Array.isArray(result.lines) ? result.lines : []);
             linesLoaded = true;
         } catch (_) {
@@ -413,6 +438,7 @@
             method: 'POST',
             headers: { 'Accept':'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
             body: JSON.stringify({
+                symbol: marketField.value,
                 shape_type: shapeType,
                 start_time: first.time, start_price: first.price,
                 end_time: second.time, end_price: second.price
@@ -467,7 +493,7 @@
 
     function timeAtLogical(logical) {
         if (!Number.isFinite(logical) || !candleTimes.length) return null;
-        if (candleTimes.length === 1) return Math.round(candleTimes[0]);
+        if (candleTimes.length === 1) return Math.round(candleTimes[0] + logical * timeframeDuration());
 
         const leftIndex = Math.max(0, Math.min(Math.floor(logical), candleTimes.length - 2));
         const progress = logical - leftIndex;
@@ -619,33 +645,62 @@
     }
     async function refresh() {
         const id = ++requestId;
+        const symbol = marketField.value;
+        if (!symbol) { empty.hidden = false; return; }
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.chart-data')) + '?timeframe=' + encodeURIComponent(timeframe), { headers:{Accept:'application/json'}, cache:'no-store' });
+            const response = await fetch(@json(route('strategies.three-trend-lines.chart-data')) + '?' + new URLSearchParams({timeframe, symbol}), { headers:{Accept:'application/json'}, cache:'no-store' });
             if (!response.ok) throw new Error('request failed');
             const result = await response.json();
             if (id !== requestId) return;
             const data = result.data || {};
             if (data.timeframe) timeframe = data.timeframe;
             drawButtons(data.timeframes || []);
-            const candles = (data.candles || []).map(c => ({ time:Number(c.time), open:Number(c.open), high:Number(c.high), low:Number(c.low), close:Number(c.close) })).filter(c => Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close));
-            candleTimes = candles.map(candle => candle.time);
+            let candles = (data.candles || []).map(c => ({ time:Number(c.time), open:Number(c.open), high:Number(c.high), low:Number(c.low), close:Number(c.close) })).filter(c => Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close));
             if (!candles.length) {
-                series.setData([]); renderedTimeframe = null; empty.textContent = 'برای ETHUSDT هنوز کندل ذخیره‌شده‌ای در پایگاه داده موجود نیست.'; empty.hidden = false; status.textContent = 'داده‌ای موجود نیست';
+                candleTimes = [];
+                series.setData([]); renderedTimeframe = null; renderedCandles = []; empty.hidden = false; status.textContent = '';
                 if (!linesLoaded) await loadTrendLines(true);
                 return;
             }
             empty.hidden = true;
+            const seriesKey = (data.exchange || '') + '|' + symbol + '|' + timeframe;
+            if (renderedTimeframe === seriesKey) {
+                const merged = new Map(renderedCandles.map(candle => [candle.time, candle]));
+                candles.forEach(candle => merged.set(candle.time, candle));
+                candles = Array.from(merged.values()).sort((left, right) => left.time - right.time);
+            } else {
+                hasMoreHistory = !!data.has_more;
+            }
+            const timeline = chartTimeline(candles);
+            candleTimes = timeline.map(candle => candle.time);
             const latest = candles[candles.length - 1];
-            if (renderedTimeframe !== timeframe) {
-                series.setData(candles);
+            const previous = new Map(renderedCandles.map(candle => [candle.time, candle]));
+            const historyChanged = candles.slice(0, -1).some(candle => {
+                const old = previous.get(candle.time);
+                return !old || ['open', 'high', 'low', 'close'].some(field => old[field] !== candle[field]);
+            });
+            if (renderedTimeframe !== seriesKey) {
+                series.priceScale().applyOptions({autoScale: true});
+                series.setData(timeline);
                 chart.timeScale().applyOptions({ barSpacing: 6, rightOffset: 0 });
-                chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 140), to: candles.length + 8 });
-                renderedTimeframe = timeframe;
+                chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, timeline.length - 140), to: timeline.length + 8 });
+                renderedTimeframe = seriesKey;
+                drawShapes();
+            } else if (historyChanged) {
+                const range = chart.timeScale().getVisibleLogicalRange();
+                series.setData(timeline);
+                if (range) chart.timeScale().setVisibleLogicalRange(range);
                 drawShapes();
             } else {
-                series.update(latest);
+                const range = chart.timeScale().getVisibleLogicalRange();
+                const previousLast = renderedCandles[renderedCandles.length - 1];
+                const additions = timeline.filter(candle => candle.time > (previousLast?.time ?? 0));
+                if (additions.length > 1) series.setData(timeline);
+                else series.update(latest);
+                if (range) chart.timeScale().setVisibleLogicalRange(range);
                 drawShapes();
             }
+            renderedCandles = candles;
             if (!linesLoaded) await loadTrendLines();
             if (activeTool) {
                 status.textContent = pendingAnchor
@@ -656,7 +711,39 @@
             }
         } catch (_) { if (id === requestId) status.textContent = 'دریافت داده‌های نمودار با خطا روبه‌رو شد.'; }
     }
+    async function loadOlderCandles() {
+        if (loadingHistory || !hasMoreHistory || !renderedCandles.length || !renderedTimeframe) return;
+        loadingHistory = true;
+        const seriesKey = renderedTimeframe, frame = timeframe, symbol = marketField.value;
+        const params = new URLSearchParams({timeframe: frame, symbol, before: String(renderedCandles[0].time)});
+        try {
+            const response = await fetch(@json(route('strategies.three-trend-lines.chart-data')) + '?' + params.toString(), {headers: {Accept:'application/json'}, cache:'no-store'});
+            if (!response.ok) throw new Error('history failed');
+            const result = await response.json();
+            if (renderedTimeframe !== seriesKey || timeframe !== frame) return;
+            const older = (result.data?.candles || []).map(c => ({time:Number(c.time), open:Number(c.open), high:Number(c.high), low:Number(c.low), close:Number(c.close)}));
+            const merged = new Map(older.map(candle => [candle.time, candle]));
+            renderedCandles.forEach(candle => merged.set(candle.time, candle));
+            const range = chart.timeScale().getVisibleLogicalRange();
+            const previousFirst = renderedCandles[0].time;
+            renderedCandles = Array.from(merged.values()).sort((left, right) => left.time - right.time);
+            const timeline = chartTimeline(renderedCandles);
+            const added = timeline.findIndex(candle => candle.time === previousFirst);
+            candleTimes = timeline.map(candle => candle.time);
+            hasMoreHistory = !!result.data?.has_more;
+            series.setData(timeline);
+            if (range && added >= 0) chart.timeScale().setVisibleLogicalRange({from: range.from + added, to: range.to + added});
+            drawShapes();
+        } catch (_) { status.textContent = 'دریافت تاریخچه نمودار با خطا روبه‌رو شد.'; }
+        finally { loadingHistory = false; }
+    }
     drawButton.addEventListener('click', () => setActiveTool(activeTool === 'trendline' ? null : 'trendline'));
+    marketField.addEventListener('change', () => {
+        requestId++;
+        renderedTimeframe = null; renderedCandles = []; candleTimes = []; linesLoaded = false;
+        selectedShapeId = null; setActiveTool(null); renderShapes([]); series.setData([]);
+        refresh();
+    });
     zoneButton.addEventListener('click', () => setActiveTool(activeTool === 'trade_zone' ? null : 'trade_zone'));
     canvas.addEventListener('pointerdown', handleCanvasPointerDown);
     canvas.addEventListener('pointermove', handleCanvasPointerMove);
@@ -676,7 +763,10 @@
             syncCanvasInput(); drawShapes();
         }
     }, true);
-    chart.timeScale().subscribeVisibleLogicalRangeChange(drawShapes);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+        drawShapes();
+        if (range && range.from < 50) loadOlderCandles();
+    });
     chart.subscribeCrosshairMove(function (param) {
         if (activeTool && pendingAnchor) hoverAnchor = pointFromChartParam(param);
         drawShapes();
@@ -692,7 +782,12 @@
         chart.applyOptions({width:el.clientWidth}); resizeCanvas();
     });
     resizeCanvas();
-    refresh(); window.setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    refresh(); window.setInterval(() => {
+        if (!document.hidden && !polling) {
+            polling = true;
+            refresh().finally(() => { polling = false; });
+        }
+    }, 3000);
 
     const newsRows = document.getElementById('ttl-news-rows');
     const newsTab = tabButtons.news;

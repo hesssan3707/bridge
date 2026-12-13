@@ -16,6 +16,9 @@
         @if(session('success'))
             <div class="markets-alert markets-alert-success" role="status">{{ session('success') }}</div>
         @endif
+        @if(session('error'))
+            <div class="markets-alert markets-alert-error" role="alert">{{ session('error') }}</div>
+        @endif
         @if($errors->any())
             <div class="markets-alert markets-alert-error" role="alert">
                 @foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach

@@ -248,6 +248,18 @@ class BybitApiService implements ExchangeApiServiceInterface
         ], 10, 5, 2);
     }
 
+    public function getKlinesInRange(string $symbol, string $interval, int $start, int $end, int $limit = 1000): array
+    {
+        return $this->sendRequestWithoutCredentials('GET', '/v5/market/kline', [
+            'category' => 'linear',
+            'interval' => $this->normalizeKlineInterval($interval),
+            'symbol' => $symbol,
+            'start' => $start * 1000,
+            'end' => $end * 1000,
+            'limit' => $limit,
+        ], 10, 5, 2);
+    }
+
     /**
      * Fetch the same kline interval for multiple symbols concurrently.
      * Bybit still receives one request per symbol; the pool reduces total wait time.

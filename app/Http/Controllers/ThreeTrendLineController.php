@@ -16,13 +16,14 @@ class ThreeTrendLineController extends Controller
         );
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $this->assertAllowedUser();
 
+        $validated = $request->validate(['symbol' => ['required', \Illuminate\Validation\Rule::in(\App\Models\ManagedMarket::activeSymbols())]]);
         $lines = DB::table('strategy_trend_lines')
             ->where('user_id', auth()->id())
-            ->where('symbol', 'ETHUSDT')
+            ->where('symbol', $validated['symbol'])
             ->orderBy('id')
             ->get();
 
@@ -43,6 +44,7 @@ class ThreeTrendLineController extends Controller
     {
         $this->assertAllowedUser();
         $validated = $request->validate([
+            'symbol' => ['required', \Illuminate\Validation\Rule::in(\App\Models\ManagedMarket::activeSymbols())],
             'shape_type' => ['required', 'in:trendline,trade_zone'],
             'start_time' => ['required', 'integer', 'min:1'],
             'start_price' => ['required', 'numeric', 'gt:0'],
@@ -67,7 +69,7 @@ class ThreeTrendLineController extends Controller
 
         $id = DB::table('strategy_trend_lines')->insertGetId([
             'user_id' => auth()->id(),
-            'symbol' => 'ETHUSDT',
+            'symbol' => $validated['symbol'],
             'timeframe' => 'all',
             'shape_type' => $validated['shape_type'],
             'start_time' => $startTime,
@@ -101,7 +103,6 @@ class ThreeTrendLineController extends Controller
         $line = DB::table('strategy_trend_lines')
             ->where('id', $trendLine)
             ->where('user_id', auth()->id())
-            ->where('symbol', 'ETHUSDT')
             ->first();
         abort_unless($line, 404);
         $startTime = (int) $validated['start_time'];
@@ -131,7 +132,6 @@ class ThreeTrendLineController extends Controller
         $deleted = DB::table('strategy_trend_lines')
             ->where('id', $trendLine)
             ->where('user_id', auth()->id())
-            ->where('symbol', 'ETHUSDT')
             ->delete();
 
         abort_unless($deleted > 0, 404);

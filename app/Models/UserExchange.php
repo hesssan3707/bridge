@@ -18,8 +18,10 @@ class UserExchange extends Model
         'exchange_name',
         'api_key',
         'api_secret',
+        'api_passphrase',
         'demo_api_key',
         'demo_api_secret',
+        'demo_api_passphrase',
         'is_demo_active',
         'is_active',
         'is_default',
@@ -83,8 +85,10 @@ class UserExchange extends Model
     protected $hidden = [
         'api_key',
         'api_secret',
+        'api_passphrase',
         'demo_api_key',
         'demo_api_secret',
+        'demo_api_passphrase',
     ];
 
     // Exchange configurations
@@ -154,6 +158,22 @@ class UserExchange extends Model
             'demo_supported' => false,
             'description' => 'Spot and perpetual futures through LBank OpenAPI V3',
         ],
+        'weex' => [
+            'name' => 'WEEX',
+            'display_name' => 'WEEX Exchange',
+            'short_name' => 'WEEX',
+            'color' => '#182b58',
+            'color_rgb' => '24, 43, 88',
+            'logo' => '/logos/weex-logo.svg',
+            'api_url' => 'https://api-contract.weex.com',
+            'website' => 'https://www.weex.com',
+            'docs_url' => 'https://www.weex.com/api-doc/',
+            'supported_features' => ['spot', 'futures', 'order_history', 'positions', 'stop_loss', 'take_profit'],
+            'api_rate_limit' => 300,
+            'min_order_size' => 0.00000001,
+            'demo_supported' => true,
+            'description' => 'WEEX Spot and Futures API V3',
+        ],
     ];
 
     /**
@@ -220,6 +240,21 @@ class UserExchange extends Model
         }
     }
 
+    public function setApiPassphraseAttribute($value)
+    {
+        $this->attributes['api_passphrase'] = $value !== null && $value !== '' ? Crypt::encryptString($value) : null;
+    }
+
+    public function getApiPassphraseAttribute($value)
+    {
+        if ($value === null || $value === '') return null;
+        try {
+            return Crypt::decryptString($value);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
     public function setDemoApiKeyAttribute($value)
     {
         $this->attributes['demo_api_key'] = $value ? Crypt::encryptString($value) : null;
@@ -243,6 +278,21 @@ class UserExchange extends Model
     public function getDemoApiSecretAttribute($value)
     {
         if (!$value) return null;
+        try {
+            return Crypt::decryptString($value);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    public function setDemoApiPassphraseAttribute($value)
+    {
+        $this->attributes['demo_api_passphrase'] = $value !== null && $value !== '' ? Crypt::encryptString($value) : null;
+    }
+
+    public function getDemoApiPassphraseAttribute($value)
+    {
+        if ($value === null || $value === '') return null;
         try {
             return Crypt::decryptString($value);
         } catch (\Exception $e) {
@@ -468,18 +518,31 @@ class UserExchange extends Model
      */
     public static function getAvailableExchanges()
     {
-        return self::$exchanges;
+        return array_diff_key(self::$exchanges, array_flip(\Illuminate\Support\Facades\DB::table('disabled_exchanges')->pluck('name')->all()));
     }
 
-    public static function createExchangeRequest($userId, $exchangeName, $apiKey, $apiSecret, $reason = null, $demoApiKey = null, $demoApiSecret = null)
+    protected static function booted(): void
+    {
+        static::addGlobalScope('available', fn ($query) => ExchangeAvailability::visible($query));
+        static::saving(function ($account) {
+            if (($account->isDirty('exchange_name') || ($account->isDirty('is_active') && $account->is_active)
+                || ($account->isDirty('is_default') && $account->is_default)) && !ExchangeAvailability::enabled($account->exchange_name)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['exchange_name' => 'این صرافی غیرفعال است.']);
+            }
+        });
+    }
+
+    public static function createExchangeRequest($userId, $exchangeName, $apiKey, $apiSecret, $reason = null, $demoApiKey = null, $demoApiSecret = null, $apiPassphrase = null, $demoApiPassphrase = null)
     {
         return self::create([
             'user_id' => $userId,
             'exchange_name' => $exchangeName,
             'api_key' => $apiKey,
             'api_secret' => $apiSecret,
+            'api_passphrase' => $apiPassphrase,
             'demo_api_key' => $demoApiKey,
             'demo_api_secret' => $demoApiSecret,
+            'demo_api_passphrase' => $demoApiPassphrase,
             'status' => 'pending',
             'activation_requested_at' => now(),
             'user_reason' => $reason,
@@ -734,6 +797,7 @@ class UserExchange extends Model
             return [
                 'api_key' => $this->demo_api_key,
                 'api_secret' => $this->demo_api_secret,
+                'api_passphrase' => $this->demo_api_passphrase,
                 'is_demo' => true
             ];
         }
@@ -741,6 +805,7 @@ class UserExchange extends Model
         return [
             'api_key' => $this->api_key,
             'api_secret' => $this->api_secret,
+            'api_passphrase' => $this->api_passphrase,
             'is_demo' => false
         ];
     }
@@ -761,6 +826,7 @@ class UserExchange extends Model
                 return [
                     'api_key' => $this->demo_api_key,
                     'api_secret' => $this->demo_api_secret,
+                    'api_passphrase' => $this->demo_api_passphrase,
                     'is_demo' => true
                 ];
                 
@@ -771,6 +837,7 @@ class UserExchange extends Model
                 return [
                     'api_key' => $this->api_key,
                     'api_secret' => $this->api_secret,
+                    'api_passphrase' => $this->api_passphrase,
                     'is_demo' => false
                 ];
                 
@@ -785,7 +852,8 @@ class UserExchange extends Model
      */
     public function hasDemoCredentials()
     {
-        return !empty($this->demo_api_key) && !empty($this->demo_api_secret);
+        return !empty($this->demo_api_key) && !empty($this->demo_api_secret)
+            && ($this->exchange_name !== 'weex' || !empty($this->demo_api_passphrase));
     }
 
     /**
@@ -793,7 +861,8 @@ class UserExchange extends Model
      */
     public function hasRealCredentials()
     {
-        return !empty($this->api_key) && !empty($this->api_secret);
+        return !empty($this->api_key) && !empty($this->api_secret)
+            && ($this->exchange_name !== 'weex' || !empty($this->api_passphrase));
     }
 
     /**

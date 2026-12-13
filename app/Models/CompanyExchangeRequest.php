@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CompanyExchangeRequest extends Model
 {
+    protected static function booted(): void
+    {
+        static::addGlobalScope('available', fn ($query) => ExchangeAvailability::visible($query));
+    }
+
     use HasFactory, SoftDeletes;
 
     protected $table = 'company_exchange_requests';

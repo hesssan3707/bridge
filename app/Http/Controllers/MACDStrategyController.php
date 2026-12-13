@@ -22,8 +22,11 @@ class MACDStrategyController extends Controller
             'ETHUSDT', 'CAKEUSDT', 'ATOMUSDT', 'SOLUSDT', 'ADAUSDT',
             'DOTUSDT', 'DOGEUSDT', 'XRPUSDT', 'LTCUSDT', 'LINKUSDT'
         ];
-        $selectedAltcoin = $request->input('altcoin', 'SOLUSDT');
-        $baseMarket = $request->input('base_market', 'BTCUSDT');
+        $activeMarkets = \App\Models\ManagedMarket::activeSymbols();
+        $altcoins = array_values(array_intersect($altcoins, $activeMarkets));
+        $baseMarkets = array_values(array_intersect(['BTCUSDT', 'ETHUSDT'], $activeMarkets));
+        $selectedAltcoin = in_array($request->input('altcoin'), $altcoins, true) ? $request->input('altcoin') : ($altcoins[0] ?? '');
+        $baseMarket = in_array($request->input('base_market'), $baseMarkets, true) ? $request->input('base_market') : ($baseMarkets[0] ?? '');
         $timeframes = ['1m', '5m', '15m', '1h', '4h', '1d'];
         $comparisonData = [];
 
@@ -37,14 +40,18 @@ class MACDStrategyController extends Controller
             $comparisonData[$timeframe] = $this->calculateTrend($altcoinMacd, $baseMarketMacd);
         }
 
-        return view('strategies.macd', compact('comparisonData', 'altcoins', 'selectedAltcoin', 'baseMarket', 'timeframes'));
+        return view('strategies.macd', compact('comparisonData', 'altcoins', 'baseMarkets', 'selectedAltcoin', 'baseMarket', 'timeframes'));
     }
 
     private function getPricesForSymbol(string $market, string $timeframe): array
     {
+        if (!\App\Models\ExchangeAvailability::enabled('bybit')) {
+            return [];
+        }
         return Price::where('market', $market)
+            ->where('exchange', 'bybit')
             ->where('timeframe', $timeframe)
-            ->orderBy('created_at', 'asc')
+            ->orderBy('timestamp', 'asc')
             ->pluck('price')
             ->toArray();
     }

@@ -121,11 +121,11 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
         Route::get('/three-trend-lines', function () {
             abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
 
-            return view('strategies.three-trend-lines');
+            return view('strategies.three-trend-lines', ['markets' => \App\Models\ManagedMarket::activeSymbols()]);
         })->name('three-trend-lines');
         Route::get('/three-trend-lines/chart-data', function (\Illuminate\Http\Request $request) {
             abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
-            $request->merge(['symbol' => 'ETHUSDT']);
+            $request->validate(['symbol' => ['required', \Illuminate\Validation\Rule::in(\App\Models\ManagedMarket::activeSymbols())]]);
 
             return app(FuturesController::class)->marketChartData($request);
         })->name('three-trend-lines.chart-data');
@@ -192,6 +192,26 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
 
     // Admin Routes (requires authentication and admin privileges)
     Route::prefix('admin')->middleware('admin')->group(function () {
+        Route::get('/providers', function () {
+            return view('admin.providers', [
+                'providers' => \App\Models\UserExchange::$exchanges,
+                'enabled' => \App\Models\UserExchange::getAvailableExchanges(),
+            ]);
+        })->name('admin.providers');
+        Route::patch('/providers/{provider}', function (string $provider, \Illuminate\Http\Request $request) {
+            abort_unless(isset(\App\Models\UserExchange::$exchanges[$provider]), 404);
+            $request->validate(['enabled' => 'required|boolean']);
+            $table = \Illuminate\Support\Facades\DB::table('disabled_exchanges');
+            if ($request->boolean('enabled')) {
+                $table->where('name', $provider)->delete();
+            } else {
+                if (\App\Models\UserExchange::withoutGlobalScope('available')->where('exchange_name', $provider)->exists()) {
+                    return back()->with('error', 'این صرافی توسط کاربران استفاده می‌شود و قابل غیرفعال‌سازی نیست.');
+                }
+                $table->insertOrIgnore(['name' => $provider]);
+            }
+            return back()->with('success', 'وضعیت صرافی تغییر کرد.');
+        })->name('admin.providers.update');
         Route::get('/markets', [MarketManagementController::class, 'index'])->name('admin.markets');
         Route::post('/markets', [MarketManagementController::class, 'store'])->name('admin.markets.store');
         Route::patch('/markets/{market}/toggle', [MarketManagementController::class, 'toggle'])->name('admin.markets.toggle');

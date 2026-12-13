@@ -278,7 +278,9 @@ class UserManagementController extends Controller
                 $exchangeService = ExchangeFactory::create(
                     $exchange->exchange_name,
                     $exchange->api_key,
-                    $exchange->api_secret
+                    $exchange->api_secret,
+                    false,
+                    $exchange->api_passphrase
                 );
                 
                 $validation = $exchangeService->validateAPIAccess();
@@ -397,13 +399,6 @@ class UserManagementController extends Controller
     public function testExchangeConnection(Request $request, UserExchange $exchange)
     {
         try {
-            if ($exchange->status !== 'pending') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'تست اتصال فقط برای درخواست‌های در انتظار امکان‌پذیر است.'
-                ], 400);
-            }
-
             $testType = $request->input('test_type', 'real');
             
             // Determine which credentials to use
@@ -416,16 +411,20 @@ class UserManagementController extends Controller
                 }
                 $apiKey = $exchange->demo_api_key;
                 $apiSecret = $exchange->demo_api_secret;
+                $apiPassphrase = $exchange->demo_api_passphrase;
             } else {
                 $apiKey = $exchange->api_key;
                 $apiSecret = $exchange->api_secret;
+                $apiPassphrase = $exchange->api_passphrase;
             }
 
             // Create exchange service instance
             $exchangeService = ExchangeFactory::create(
                 $exchange->exchange_name,
                 $apiKey,
-                $apiSecret
+                $apiSecret,
+                $testType === 'demo',
+                $apiPassphrase
             );
 
             // Run comprehensive validation
@@ -451,7 +450,7 @@ class UserManagementController extends Controller
             
             // Check spot access
             if (!$validation['spot']['success']) {
-                if ($validation['spot']['details']['error_type'] === 'not_supported') {
+                if (($validation['spot']['details']['error_type'] ?? null) === 'not_supported') {
                     $validationDetails['spot'] = [
                         'status' => 'not_supported',
                         'message' => 'این صرافی از معاملات اسپات پشتیبانی نمی‌کند'
@@ -471,10 +470,15 @@ class UserManagementController extends Controller
             
             // Check futures access
             if (!$validation['futures']['success']) {
-                if ($validation['futures']['details']['error_type'] === 'not_supported') {
+                if (($validation['futures']['details']['error_type'] ?? null) === 'not_supported') {
                     $validationDetails['futures'] = [
                         'status' => 'not_supported',
                         'message' => 'این صرافی از معاملات آتی پشتیبانی نمی‌کند'
+                    ];
+                } elseif (($validation['futures']['details']['error_type'] ?? null) === 'unknown') {
+                    $validationDetails['futures'] = [
+                        'status' => 'unknown',
+                        'message' => 'اتصال برقرار است، اما مجوز معامله آتی قابل تأیید نیست.',
                     ];
                 } else {
                     $validationDetails['futures'] = [
@@ -498,6 +502,9 @@ class UserManagementController extends Controller
             if (!$validation['ip']['success']) {
                 $recommendation = 'reject';
                 $responseMessage = "توصیه: این درخواست را رد کنید. آدرس IP سرور در لیست مجاز {$credentialType} نیست.";
+            } elseif (!$hasAnyTrading && ($validation['futures']['details']['error_type'] ?? null) === 'unknown') {
+                $recommendation = 'manual_review';
+                $responseMessage = 'اتصال برقرار است؛ مجوز معامله آتی نیاز به بررسی دستی دارد.';
             } elseif (!$hasAnyTrading) {
                 $recommendation = 'reject';
                 $responseMessage = "توصیه: این درخواست را رد کنید. کلید API {$credentialType} هیچ مجوز معاملاتی ندارد.";

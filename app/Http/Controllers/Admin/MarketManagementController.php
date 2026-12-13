@@ -49,6 +49,9 @@ class MarketManagementController extends Controller
 
     public function toggle(ManagedMarket $market): RedirectResponse
     {
+        if ($market->is_active && $this->isUsed($market)) {
+            return back()->with('error', 'این بازار توسط کاربران استفاده می‌شود و قابل غیرفعال‌سازی نیست.');
+        }
         $market->is_active = !$market->is_active;
         $market->save();
 
@@ -59,9 +62,20 @@ class MarketManagementController extends Controller
 
     public function destroy(ManagedMarket $market): RedirectResponse
     {
+        if ($this->isUsed($market)) {
+            return back()->with('error', 'این بازار توسط کاربران استفاده می‌شود و قابل حذف نیست.');
+        }
         $symbol = $market->symbol;
         $market->delete();
 
         return back()->with('success', "بازار {$symbol} از فهرست مدیریت حذف شد. تاریخچهٔ کندل‌های ذخیره‌شده باقی می‌ماند.");
+    }
+
+    private function isUsed(ManagedMarket $market): bool
+    {
+        return \App\Models\User::where('selected_market', $market->symbol)->exists()
+            || \App\Models\Order::where('symbol', $market->symbol)->whereIn('status', ['pending', 'filled'])->exists()
+            || \App\Models\SpotOrder::where('symbol', $market->symbol)->whereIn('status', ['New', 'PartiallyFilled'])->exists()
+            || \App\Models\Trade::where('symbol', $market->symbol)->whereNull('closed_at')->exists();
     }
 }

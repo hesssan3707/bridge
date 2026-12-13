@@ -67,14 +67,17 @@
         background: #0f172a;
     }
     .market-chart-empty {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
         display: flex;
         align-items: center;
         justify-content: center;
-        min-height: 100px;
-        padding: 16px;
+        pointer-events: none;
         color: #94a3b8;
         text-align: center;
     }
+    .market-chart-empty svg { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
     .market-chart-empty[hidden] {
         display: none;
     }
@@ -391,12 +394,14 @@
             </div>
             <div id="market-chart-timeframes" class="market-chart-timeframes" role="group" aria-label="بازه زمانی نمودار"></div>
         </div>
+        <div style="position: relative">
         <div
             id="market-candlestick-chart"
             data-endpoint="{{ route('futures.market-chart-data') }}"
             data-default-interval="{{ $tvDefaultInterval ?? '5' }}"
         ></div>
-        <div id="market-chart-empty" class="market-chart-empty" hidden></div>
+        <div id="market-chart-empty" class="market-chart-empty" role="img" aria-label="داده‌ای برای نمودار موجود نیست" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 16h36M14 25h5M29 25h5M16 33h16M10 6l28 36"/></svg></div>
+        </div>
     </div>
 
     @include('partials.exchange-access-check')
@@ -679,6 +684,7 @@
 
 @push('scripts')
 <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ asset('js/candle-timeline.js') }}"></script>
 <script>
 (function () {
     const chartElement = document.getElementById('market-candlestick-chart');
@@ -701,6 +707,10 @@
     let shouldFitContent = true;
     let renderedSeriesKey = null;
     let latestCandleTime = null;
+    let renderedCandles = [];
+    let polling = false;
+    let loadingHistory = false;
+    let hasMoreHistory = false;
 
     const chart = LightweightCharts.createChart(chartElement, {
         width: chartElement.clientWidth,
@@ -768,6 +778,8 @@
     async function refreshChart() {
         const symbol = currentSymbol();
         if (!symbol) {
+            candleSeries.setData([]);
+            emptyElement.hidden = false;
             statusElement.textContent = 'بازاری برای نمایش انتخاب نشده است.';
             return;
         }
@@ -792,7 +804,7 @@
             renderTimeframes(timeframes);
             symbolElement.textContent = data.market || symbol;
 
-            const candles = (Array.isArray(data.candles) ? data.candles : []).map(function (candle) {
+            let candles = (Array.isArray(data.candles) ? data.candles : []).map(function (candle) {
                 return {
                     time: Number(candle.time),
                     open: Number(candle.open),
@@ -811,32 +823,56 @@
             if (candles.length === 0) {
                 candleSeries.setData([]);
                 renderedSeriesKey = null;
+                renderedCandles = [];
                 latestCandleTime = null;
                 shouldFitContent = true;
-                emptyElement.textContent = 'برای این بازار و بازه، کندل ذخیره‌شده‌ای در پایگاه داده وجود ندارد.';
                 emptyElement.hidden = false;
-                statusElement.textContent = 'داده‌ای موجود نیست';
+                statusElement.textContent = '';
                 return;
             }
 
             emptyElement.hidden = true;
-            const seriesKey = symbol + '|' + activeTimeframe;
+            const seriesKey = (data.exchange || '') + '|' + symbol + '|' + activeTimeframe;
+            if (renderedSeriesKey === seriesKey && !shouldFitContent) {
+                const merged = new Map(renderedCandles.map(candle => [candle.time, candle]));
+                candles.forEach(candle => merged.set(candle.time, candle));
+                candles = Array.from(merged.values()).sort((left, right) => left.time - right.time);
+            } else {
+                hasMoreHistory = !!data.has_more;
+            }
+            const timeline = window.candleTimeline(candles, activeTimeframe);
             const latestCandle = candles[candles.length - 1];
+            const previous = new Map(renderedCandles.map(candle => [candle.time, candle]));
+            const historyChanged = candles.slice(0, -1).some(candle => {
+                const old = previous.get(candle.time);
+                return !old || ['open', 'high', 'low', 'close'].some(field => old[field] !== candle[field]);
+            });
             if (shouldFitContent || renderedSeriesKey !== seriesKey) {
                 candleSeries.priceScale().applyOptions({ autoScale: true });
-                candleSeries.setData(candles);
+                candleSeries.setData(timeline);
                 chart.timeScale().applyOptions({ barSpacing: 6 });
                 chart.timeScale().setVisibleLogicalRange({
-                    from: Math.max(0, candles.length - 140),
-                    to: candles.length + 8
+                    from: Math.max(0, timeline.length - 140),
+                    to: timeline.length + 8
                 });
                 shouldFitContent = false;
                 renderedSeriesKey = seriesKey;
                 latestCandleTime = latestCandle.time;
+            } else if (historyChanged) {
+                const range = chart.timeScale().getVisibleLogicalRange();
+                candleSeries.setData(timeline);
+                if (range) chart.timeScale().setVisibleLogicalRange(range);
+                latestCandleTime = latestCandle.time;
             } else if (latestCandleTime === null || latestCandle.time >= latestCandleTime) {
-                candleSeries.update(latestCandle);
+                const range = chart.timeScale().getVisibleLogicalRange();
+                const previousLast = renderedCandles[renderedCandles.length - 1];
+                const additions = timeline.filter(candle => candle.time > (previousLast?.time ?? 0));
+                if (additions.length > 1) candleSeries.setData(timeline);
+                else candleSeries.update(latestCandle);
+                if (range) chart.timeScale().setVisibleLogicalRange(range);
                 latestCandleTime = latestCandle.time;
             }
+            renderedCandles = candles;
 
             statusElement.textContent = '';
         } catch (error) {
@@ -844,6 +880,35 @@
             statusElement.textContent = 'ارتباط با داده‌های نمودار برقرار نشد.';
         }
     }
+
+    async function loadOlderCandles() {
+        if (loadingHistory || !hasMoreHistory || !renderedCandles.length || !renderedSeriesKey) return;
+        loadingHistory = true;
+        const seriesKey = renderedSeriesKey, symbol = currentSymbol(), frame = activeTimeframe;
+        const params = new URLSearchParams({symbol: symbol, timeframe: frame, before: String(renderedCandles[0].time)});
+        try {
+            const response = await fetch(endpoint + '?' + params.toString(), {headers: {'Accept': 'application/json'}, cache: 'no-store'});
+            if (!response.ok) throw new Error('History request failed');
+            const result = await response.json();
+            if (renderedSeriesKey !== seriesKey || currentSymbol() !== symbol || activeTimeframe !== frame) return;
+            const older = (result.data?.candles || []).map(candle => ({time:Number(candle.time), open:Number(candle.open), high:Number(candle.high), low:Number(candle.low), close:Number(candle.close)}));
+            const merged = new Map(older.map(candle => [candle.time, candle]));
+            renderedCandles.forEach(candle => merged.set(candle.time, candle));
+            const range = chart.timeScale().getVisibleLogicalRange();
+            const previousFirst = renderedCandles[0].time;
+            renderedCandles = Array.from(merged.values()).sort((left, right) => left.time - right.time);
+            const timeline = window.candleTimeline(renderedCandles, frame);
+            const added = timeline.findIndex(candle => candle.time === previousFirst);
+            hasMoreHistory = !!result.data?.has_more;
+            candleSeries.setData(timeline);
+            if (range && added >= 0) chart.timeScale().setVisibleLogicalRange({from: range.from + added, to: range.to + added});
+        } catch (_) {
+            statusElement.textContent = 'دریافت تاریخچه نمودار با خطا روبه‌رو شد.';
+        } finally { loadingHistory = false; }
+    }
+    chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+        if (range && range.from < 50) loadOlderCandles();
+    });
 
     if (symbolField) {
         symbolField.addEventListener('change', function () {
@@ -864,8 +929,11 @@
 
     refreshChart();
     window.setInterval(function () {
-        if (!document.hidden) refreshChart();
-    }, 5000);
+        if (!document.hidden && !polling) {
+            polling = true;
+            refreshChart().finally(() => { polling = false; });
+        }
+    }, 3000);
 })();
 </script>
 <script>

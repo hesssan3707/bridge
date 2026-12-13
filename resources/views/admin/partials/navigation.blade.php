@@ -6,5 +6,6 @@
     <a href="{{ route('admin.company-requests.pending') }}" @if(request()->routeIs('admin.company-requests.pending')) aria-current="page" @endif>درخواست شرکت</a>
     <a href="{{ route('admin.company-requests.all') }}" @if(request()->routeIs('admin.company-requests.all')) aria-current="page" @endif>همه درخواست‌ها</a>
     <a href="{{ route('admin.tickets') }}" @if(request()->routeIs('admin.tickets')) aria-current="page" @endif>تیکت‌ها</a>
+    <a href="{{ route('admin.providers') }}" @if(request()->routeIs('admin.providers*')) aria-current="page" @endif>مدیریت صرافی‌ها</a>
     <a href="{{ route('admin.markets') }}" @if(request()->routeIs('admin.markets*')) aria-current="page" @endif>بازارها</a>
 </nav>

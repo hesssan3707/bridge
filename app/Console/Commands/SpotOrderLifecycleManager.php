@@ -93,7 +93,8 @@ class SpotOrderLifecycleManager extends Command
                 $userExchange->exchange_name,
                 $userExchange->api_key,
                 $userExchange->api_secret,
-                false // Real mode
+                false, // Real mode
+                $userExchange->api_passphrase
             );
 
             // Test connection by trying to get account info
@@ -286,6 +287,7 @@ class SpotOrderLifecycleManager extends Command
                 break;
 
             case 'lbank':
+            case 'weex':
                 $normalized['status'] = $item['orderStatus'] ?? ($item['status'] ?? null);
                 $normalized['filled'] = isset($item['cumExecQty']) ? (float) $item['cumExecQty'] : (isset($item['executedQty']) ? (float) $item['executedQty'] : null);
                 $normalized['average'] = isset($item['avgPrice']) ? (float) $item['avgPrice'] : null;

@@ -68,9 +68,11 @@ class CompanyExchangeAdminController extends Controller
         if ($accountType === 'live') {
             $rules['api_key'] = 'required|string|min:5';
             $rules['api_secret'] = 'required|string|min:5';
+            if ($requestItem->exchange_name === 'weex') $rules['api_passphrase'] = 'required|string|max:255';
         } else {
             $rules['demo_api_key'] = 'required|string|min:5';
             $rules['demo_api_secret'] = 'required|string|min:5';
+            if ($requestItem->exchange_name === 'weex') $rules['demo_api_passphrase'] = 'required|string|max:255';
         }
 
         $validated = $request->validate($rules);
@@ -88,9 +90,11 @@ class CompanyExchangeAdminController extends Controller
             if ($accountType === 'live') {
                 $userExchangeData['api_key'] = $validated['api_key'];
                 $userExchangeData['api_secret'] = $validated['api_secret'];
+                if (isset($validated['api_passphrase'])) $userExchangeData['api_passphrase'] = $validated['api_passphrase'];
             } else {
                 $userExchangeData['demo_api_key'] = $validated['demo_api_key'];
                 $userExchangeData['demo_api_secret'] = $validated['demo_api_secret'];
+                if (isset($validated['demo_api_passphrase'])) $userExchangeData['demo_api_passphrase'] = $validated['demo_api_passphrase'];
             }
 
             $userExchange = UserExchange::create($userExchangeData);
