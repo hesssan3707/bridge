@@ -48,7 +48,7 @@ class BybitCandles
                     'open'=>$merge ? $row->open : $bar['open'],
                     'high'=>$merge ? max($row->high, $bar['high']) : $bar['high'],
                     'low'=>$merge ? min($row->low, $bar['low']) : $bar['low'],
-                    'price'=>$bar['close'], 'source'=>$exchange . '-ws',
+                    'price'=>$bar['close'], 'source'=>$exchange . '-ws', 'is_confirmed'=>false,
                 ]);
                 if ($row->isDirty()) {
                     $row->save();

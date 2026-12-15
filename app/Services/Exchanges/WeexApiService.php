@@ -269,13 +269,13 @@ class WeexApiService implements ExchangeApiServiceInterface
     public function getSpotInstrumentsInfo(?string $symbol = null): array { $data = $this->request('spot', 'GET', '/api/v3/exchangeInfo', ['symbol' => $symbol ? $this->symbol($symbol) : null]); return $this->wrap(array_map(fn ($row) => $this->instrument($row), $this->rows($data))); }
     public function getTickerInfo(string $symbol, string $category = 'linear'): array { if ($category === 'spot') return $this->getSpotTickerInfo($symbol); $data = $this->request('futures', 'GET', '/capi/v3/market/ticker/24hr', ['symbol' => $this->symbol($symbol)]); return $this->wrap(array_map(fn ($row) => $this->ticker($row), $this->rows($data))); }
     public function getSpotTickerInfo(string $symbol): array { $data = $this->request('spot', 'GET', '/api/v3/market/ticker/24hr', ['symbol' => $this->symbol($symbol)]); return $this->wrap(array_map(fn ($row) => $this->ticker($row), $this->rows($data))); }
-    public function getKlines(string $symbol, string $interval, $limit): array { $intervals = ['1' => '1m', '3' => '3m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '120' => '2h', '240' => '4h', 'D' => '1d', 'W' => '1w']; return $this->wrap($this->request('futures', 'GET', '/capi/v3/market/klines', ['symbol' => $this->symbol($symbol), 'interval' => $intervals[$interval] ?? $interval, 'limit' => min((int) $limit, 1000)])); }
+    public function getKlines(string $symbol, string $interval, $limit): array { $intervals = ['1' => '1m', '3' => '3m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '120' => '2h', '240' => '4h', 'D' => '1d', 'W' => '1w']; return $this->wrap($this->rows($this->request('futures', 'GET', '/capi/v3/market/klines', ['symbol' => $this->symbol($symbol), 'interval' => $intervals[$interval] ?? $interval, 'limit' => min((int) $limit, 1000)]))); }
     public function getKlinesInRange(string $symbol, string $interval, int $start, int $end, int $limit = 100): array
     {
-        return $this->wrap($this->request('futures', 'GET', '/capi/v3/market/historyKlines', [
+        return $this->wrap($this->rows($this->request('futures', 'GET', '/capi/v3/market/historyKlines', [
             'symbol' => $this->symbol($symbol), 'interval' => $interval, 'startTime' => $start * 1000,
             'endTime' => min($end, time()) * 1000, 'limit' => min($limit, 100), 'priceType' => 'LAST',
-        ]));
+        ])));
     }
     public function getClosedPnl(string $symbol, int $limit = 50, ?int $startTime = null): array
     {

@@ -118,27 +118,33 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
     Route::prefix('strategies')->name('strategies.')->group(function () {
         Route::get('/macd', [MACDStrategyController::class, 'index'])->name('macd');
         Route::get('/funding', [StrategiesFundingController::class, 'index'])->name('funding');
-        Route::get('/three-trend-lines', function () {
+        Route::get('/three-trend-lines', fn () => redirect()->route('chart.index'));
+    });
+
+    Route::prefix('chart')->name('chart.')->group(function () {
+        Route::get('/', function () {
             abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
 
-            return view('strategies.three-trend-lines', ['markets' => \App\Models\ManagedMarket::activeSymbols()]);
-        })->name('three-trend-lines');
-        Route::get('/three-trend-lines/chart-data', function (\Illuminate\Http\Request $request) {
+            return view('strategies.three-trend-lines', [
+                'markets' => \App\Models\ManagedMarket::activeSymbols(),
+                'chartStrategies' => app(\App\Services\ThreeTrendLines\ChartAnalysis::class)->available(),
+                'chartStrategyOptions' => collect(app(\App\Services\ThreeTrendLines\ChartAnalysis::class)->available())->mapWithKeys(fn ($number) => [$number => app(\App\Services\ThreeTrendLines\ChartAnalysis::class)->options($number)])->all(),
+            ]);
+        })->name('index');
+        Route::get('/data', function (\Illuminate\Http\Request $request) {
             abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
             $request->validate(['symbol' => ['required', \Illuminate\Validation\Rule::in(\App\Models\ManagedMarket::activeSymbols())]]);
 
             return app(FuturesController::class)->marketChartData($request);
-        })->name('three-trend-lines.chart-data');
-        Route::get('/three-trend-lines/news', [EconomicNewsController::class, 'upcomingUsd'])
-            ->name('three-trend-lines.news');
-        Route::get('/three-trend-lines/lines', [ThreeTrendLineController::class, 'index'])
-            ->name('three-trend-lines.lines.index');
-        Route::post('/three-trend-lines/lines', [ThreeTrendLineController::class, 'store'])
-            ->name('three-trend-lines.lines.store');
-        Route::put('/three-trend-lines/lines/{trendLine}', [ThreeTrendLineController::class, 'update'])
-            ->name('three-trend-lines.lines.update');
-        Route::delete('/three-trend-lines/lines/{trendLine}', [ThreeTrendLineController::class, 'destroy'])
-            ->name('three-trend-lines.lines.destroy');
+        })->name('data');
+        Route::get('/news', [EconomicNewsController::class, 'upcomingUsd'])->name('news');
+        Route::get('/analysis', [ThreeTrendLineController::class, 'analysis'])->name('analysis');
+        Route::get('/lines', [ThreeTrendLineController::class, 'index'])->name('lines.index');
+        Route::post('/lines', [ThreeTrendLineController::class, 'store'])->name('lines.store');
+        Route::put('/lines/{trendLine}', [ThreeTrendLineController::class, 'update'])->name('lines.update');
+        Route::post('/lines/{trendLine}/break-confirmation', [ThreeTrendLineController::class, 'confirmBreak'])->name('lines.confirm-break');
+        Route::post('/lines/{trendLine}/manual-entry', [ThreeTrendLineController::class, 'manualEntry'])->name('lines.manual-entry');
+        Route::delete('/lines/{trendLine}', [ThreeTrendLineController::class, 'destroy'])->name('lines.destroy');
     });
 
     // Password Change Routes (requires authentication)
@@ -176,6 +182,7 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
             ->name('exchanges.company-request.destroy');
         Route::get('/{exchange}/edit', [ExchangeController::class, 'edit'])->name('exchanges.edit');
         Route::put('/{exchange}', [ExchangeController::class, 'update'])->name('exchanges.update');
+        Route::put('/{exchange}/fees', [ExchangeController::class, 'updateFees'])->name('exchanges.fees');
         Route::post('/{exchange}/switch', [ExchangeController::class, 'switchTo'])->name('exchanges.switch');
         Route::post('/{exchange}/switch-mode', [ExchangeController::class, 'switchMode'])->name('exchanges.switch-mode');
         Route::post('/{exchange}/enable-hedge', [ExchangeController::class, 'enableHedgeMode'])->name('exchanges.enable-hedge');

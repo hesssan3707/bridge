@@ -20,10 +20,12 @@ class Price extends Model
         'high',
         'low',
         'timestamp',
+        'is_confirmed',
     ];
 
     protected $casts = [
         'timestamp' => 'datetime',
+        'is_confirmed' => 'boolean',
     ];
 
     public function getTimestampAttribute($value): ?Carbon

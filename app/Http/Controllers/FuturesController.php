@@ -1900,6 +1900,12 @@ class FuturesController extends Controller
         $exchange = $currentExchange && $currentExchange->is_active
             ? strtolower($currentExchange->exchange_name)
             : 'bybit';
+        $fees = $currentExchange && $currentExchange->is_active
+            ? \Illuminate\Support\Facades\Cache::remember('exchange-fees:' . $currentExchange->id, now()->addHour(), static fn () => [
+                'maker' => (float) ($currentExchange->maker_fee ?? 0.002),
+                'taker' => (float) ($currentExchange->taker_fee ?? 0.006),
+            ])
+            : ['maker' => 0.002, 'taker' => 0.006];
         $candleQuery = Price::query()
             ->where('exchange', $exchange)
             ->where('market', $symbol)
@@ -1940,6 +1946,7 @@ class FuturesController extends Controller
                 'data' => [
                     'market' => $symbol,
                     'exchange' => $exchange,
+                    'fees' => $fees,
                     'timeframes' => [],
                     'timeframe' => null,
                     'candles' => [],
@@ -1982,6 +1989,7 @@ class FuturesController extends Controller
             'data' => [
                 'market' => $symbol,
                 'exchange' => $exchange,
+                'fees' => $fees,
                 'timeframes' => $timeframes,
                 'timeframe' => $timeframe,
                 'candles' => $candles,

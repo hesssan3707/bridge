@@ -1,24 +1,32 @@
 @extends('layouts.app')
 
-@section('title', 'سه ترند لاین')
+@section('title', 'چارت')
 
 @push('styles')
 <style>
-    .ttl-page { max-width: 1400px; margin: 24px auto; padding: 0 18px; color: #e2e8f0; }
-    .ttl-card { background: #111827; border: 1px solid #263449; border-radius: 16px; padding: 22px; margin-bottom: 18px; }
+    body:has(.ttl-page) { overflow:hidden; }
+    body > main:has(.ttl-page) { width:100%; max-width:none; margin:0; }
+    .ttl-page { position:fixed; inset:60px 0 0; max-width:none; width:100%; box-sizing:border-box; margin:0; padding:0; color:#e2e8f0; }
+    .ttl-card { box-sizing:border-box; background:#111827; border:1px solid #263449; padding:8px; margin:0; }
+    .ttl-main-card { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; }
     .ttl-tabs { display:flex; gap:8px; padding:0; }
     .ttl-tab-button { position:relative; display:grid; place-items:center; flex:0 0 38px; width:38px; height:38px; padding:0; color:#cbd5e1; background:#0f172a; border:1px solid #334155; border-radius:9px; cursor:pointer; }
     .ttl-tab-button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-tab-button[aria-selected="true"] { color:#fff; background:#1e293b; border-color:#334155; }
-    .ttl-tab-button.has-alert { color:#fecaca; border-color:#ef4444; background:rgba(127,29,29,.36); animation:ttl-news-pulse 1.2s ease-in-out infinite; }
-    .ttl-tab-button.has-alert[aria-selected="true"] { background:rgba(153,27,27,.55); }
+    .ttl-tab-button.has-alert { color:#fff7cc; border-color:#fbbf24; background:#92400e; box-shadow:0 0 12px rgba(251,191,36,.5); }
+    .ttl-tab-button.is-urgent { color:#fff; border-color:#f87171; background:#b91c1c; animation:ttl-news-pulse 1.2s ease-in-out infinite; }
     .ttl-alert-mark { position:absolute; top:-6px; right:-6px; display:inline-grid; place-items:center; min-width:19px; height:19px; padding:0 4px; color:#fff; background:#dc2626; border:2px solid #111827; border-radius:999px; font-size:.7rem; font-weight:800; }
     .ttl-alert-mark[hidden], .ttl-news-alert[hidden] { display:none; }
-    @keyframes ttl-news-pulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.16); } }
-    .ttl-chart-toolbar { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:12px; margin-bottom:18px; }
+    @keyframes ttl-news-pulse { 0%, 100% { transform:scale(1); box-shadow:0 0 0 0 rgba(239,68,68,.65); } 25% { transform:scale(1.1); box-shadow:0 0 0 6px rgba(239,68,68,.25); } 40% { transform:scale(1); } 55% { transform:scale(1.08); box-shadow:0 0 0 9px rgba(239,68,68,0); } }
+    .ttl-chart-toolbar { display:grid; grid-template-columns:auto auto auto minmax(0,1fr) auto; align-items:center; gap:12px; flex:none; margin-bottom:8px; }
     .ttl-chart-controls { display:contents; }
     .ttl-chart-controls[hidden] { display:none; }
-    .ttl-status { color:#94a3b8; font-size:.9rem; }
+    .ttl-status { position:fixed; z-index:30; top:115px; left:50%; transform:translateX(-50%); max-width:min(90vw, 650px); padding:8px 12px; color:#e2e8f0; background:rgba(51,65,85,.88); border:1px solid rgba(148,163,184,.35); border-radius:8px; font-size:.9rem; pointer-events:none; }
+    .ttl-status:empty { display:none; }
+    .ttl-spinner { display:inline-block; width:14px; height:14px; box-sizing:border-box; border:2px solid #64748b; border-top-color:#fbbf24; border-radius:50%; animation:ttl-spin .8s linear infinite; vertical-align:middle; }
+    .ttl-spinner[hidden], .ttl-drawing-loading[hidden] { display:none; }
+    .ttl-drawing-loading { position:absolute; z-index:26; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 14px; color:#e2e8f0; background:#0f172a; border:1px solid #475569; border-radius:8px; pointer-events:none; }
+    @keyframes ttl-spin { to { transform:rotate(360deg); } }
     .ttl-timeframes { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
     .ttl-market { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:6px 10px; }
     .ttl-timeframes button { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; padding:6px 10px; cursor:pointer; }
@@ -27,19 +35,36 @@
     .ttl-drawing-controls button { width:38px; height:38px; display:grid; place-items:center; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:9px; cursor:pointer; }
     .ttl-drawing-controls button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-drawing-controls button.active { background:#b45309; border-color:#f59e0b; color:white; }
-    .ttl-chart-wrap { position:relative; width:100%; }
-    #ttl-chart { width:100%; height:480px; }
+    #ttl-panel-chart:not([hidden]) { position:relative; display:flex; flex:1; flex-direction:column; min-height:0; }
+    .ttl-chart-wrap { position:relative; width:100%; flex:1; min-height:0; }
+    #ttl-chart { width:100%; height:100%; }
+    #ttl-chart.is-panning, #ttl-chart.is-panning * { cursor:grabbing !important; }
     #ttl-drawing-layer { position:absolute; z-index:2; inset:0; width:100%; height:100%; pointer-events:none; touch-action:none; }
     #ttl-drawing-layer.interactive { pointer-events:auto; cursor:move; }
-    .ttl-lines-list { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .ttl-lines-list { position:absolute; z-index:20; left:8px; top:8px; display:flex; flex-direction:column; gap:6px; max-height:40%; max-width:min(300px, 45vw); overflow:auto; }
     .ttl-line-item { display:flex; align-items:center; gap:8px; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:6px 8px; color:#cbd5e1; cursor:pointer; }
     .ttl-line-select { display:flex; align-items:center; gap:8px; padding:0; color:inherit; background:none; border:0; cursor:pointer; }
     .ttl-line-remove { display:grid; place-items:center; width:28px; height:28px; padding:0; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:7px; cursor:pointer; }
     .ttl-line-remove svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
     .ttl-line-color { width:10px; height:10px; border-radius:50%; }
+    .ttl-line-item.is-selected { border-color:#60a5fa; background:#1e3a5f; }
+    .ttl-line-item.is-selected .ttl-line-color { box-shadow:0 0 0 3px #e2e8f0, 0 0 10px #60a5fa; }
+    .ttl-candle-info { position:absolute; z-index:4; top:8px; right:calc(var(--ttl-price-width, 70px) + 8px); display:flex; flex-wrap:wrap; gap:8px; padding:6px 10px; color:#e2e8f0; background:rgba(15,23,42,.9); border-radius:8px; direction:ltr; font-size:.85rem; pointer-events:none; }
+    .ttl-candle-info[hidden] { display:none; }
+    .ttl-candle-pair { display:inline-flex; gap:5px; margin-right:8px; }
+    .ttl-number { color:#fb923c; }
+    .ttl-axis-countdown, .ttl-axis-cursor { position:absolute; z-index:5; right:0; box-sizing:border-box; width:var(--ttl-price-width, 70px); text-align:center; direction:ltr; font-size:11px; pointer-events:none; }
+    .ttl-axis-countdown { color:#fde68a; background:#334155; }
+    .ttl-axis-cursor { transform:translateY(-50%); color:#fff; background:#7c3aed; padding:2px 0; }
+    .ttl-axis-countdown[hidden], .ttl-axis-cursor[hidden] { display:none; }
+    .ttl-crosshair { position:absolute; z-index:3; pointer-events:none; background:rgba(148,163,184,.75); }
+    .ttl-crosshair[hidden] { display:none; }
+    .ttl-crosshair-x { top:0; bottom:var(--ttl-time-height, 0px); width:1px; }
+    .ttl-crosshair-y { left:0; right:var(--ttl-price-width, 0px); height:1px; }
     .ttl-news-table-wrap { overflow-x:auto; }
     .ttl-news-table { width:100%; border-collapse:collapse; min-width:620px; }
     .ttl-news-table th, .ttl-news-table td { padding:11px 12px; border-bottom:1px solid #263449; text-align:right; }
+    .ttl-news-table tr.is-near { background:rgba(180,83,9,.3); box-shadow:inset -3px 0 #fbbf24; }
     .ttl-news-table th { color:#94a3b8; font-weight:600; }
     .ttl-empty { padding:14px; color:#fbbf24; text-align:center; }
     #ttl-empty { position:absolute; z-index:3; inset:0; display:grid; place-items:center; pointer-events:none; color:#94a3b8; }
@@ -52,13 +77,46 @@
     .ttl-result-item span { display:block; margin-bottom:8px; color:#94a3b8; font-size:.9rem; }
     .ttl-result-item strong { color:#e2e8f0; font-size:1.05rem; }
     .ttl-result-note, .ttl-rules-placeholder { margin:16px 0 0; padding:14px; color:#cbd5e1; background:#0f172a; border-right:3px solid #475569; border-radius:8px; line-height:1.9; }
-    .ttl-result-section { margin-top:22px; padding-top:18px; border-top:1px solid #263449; }
+    .ttl-result-note:empty { display:none; }
+    .ttl-result-section { position:fixed; z-index:20; right:calc(var(--ttl-price-width, 70px) + 16px); bottom:calc(var(--ttl-time-height, 0px) + 18px); box-sizing:border-box; max-width:min(360px, calc(100vw - var(--ttl-price-width, 70px) - 24px)); max-height:45vh; overflow:auto; padding:12px 14px; border:1px solid #475569; border-radius:12px; background:rgba(15,23,42,.96); box-shadow:0 8px 28px #0008; }
+    .ttl-result-header { position:relative; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    #ttl-result-info { position:relative; }
+    #ttl-analysis-loading { position:absolute; inset:-3px; width:auto; height:auto; border-color:transparent; border-top-color:#fbbf24; border-right-color:#fbbf24; }
+    .ttl-result-signal { direction:ltr; font-size:1.5rem; font-weight:700; }
+    .ttl-result-signal[data-side="buy"] { color:#4ade80; } .ttl-result-signal[data-side="sell"] { color:#f87171; }
+    .ttl-result-info, .ttl-dialog-close { color:#cbd5e1; background:#1e293b; border:1px solid #475569; border-radius:8px; cursor:pointer; padding:5px 10px; }
+    .ttl-simulation-control, .ttl-simulation-marker { color:#fde68a; background:#713f12; border:1px solid #fbbf24; border-radius:8px; cursor:grab; touch-action:none; }
+    .ttl-simulation-control { padding:5px 10px; }
+    .ttl-simulation-marker { position:absolute; z-index:25; transform:translate(-50%, -50%); padding:5px 8px; }
+    .ttl-simulation-marker[hidden] { display:none; }
+    .ttl-compact-levels { min-height:1.7em; font-size:.85rem; line-height:1.7; margin-top:6px; }
+    .ttl-level-row { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+    .ttl-level-group { padding:3px 7px; border-radius:6px; background:#1e293b; }
+    .ttl-entry-reached { color:#fff; background:#b45309; border-radius:4px; padding:1px 3px; }
+    .ttl-dialog { width:min(600px, calc(100vw - 40px)); max-height:80vh; box-sizing:border-box; color:#e2e8f0; background:#111827; border:1px solid #475569; border-radius:14px; }
+    #ttl-panel-news, #ttl-panel-rules { width:min(900px, calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:85vh; font-size:.85rem; }
+    #ttl-panel-news h2, #ttl-panel-rules h2 { font-size:1.1rem; }
+    .ttl-dialog::backdrop { background:rgba(0,0,0,.65); }
+    .ttl-dialog header { position:sticky; top:0; z-index:1; display:flex; direction:rtl; justify-content:space-between; align-items:center; background:#111827; }
     .ttl-news-alert { margin:0 0 14px; padding:12px 14px; color:#fee2e2; background:rgba(127,29,29,.45); border:1px solid #ef4444; border-radius:9px; }
     .ttl-rules-placeholder p { margin:0 0 8px; }
     .ttl-rules-placeholder p:last-child { margin-bottom:0; }
+    .ttl-rules-placeholder { background:transparent; border:0; padding:0; }
+    .ttl-rule-group, .ttl-analysis-group { margin:12px 0; padding:14px; background:#172338; border:1px solid #334966; border-radius:10px; }
+    .ttl-rule-group h3, .ttl-analysis-group h3 { margin:0 0 10px; color:#93c5fd; font-size:1rem; }
+    .ttl-rule-group p { padding:7px 0; border-bottom:1px solid #29384b; }
+    .ttl-rule-group p:last-child { border:0; }
+    .ttl-score-positive { border-right:3px solid #22c55e; background:#102c24; }
+    .ttl-score-negative { border-right:3px solid #ef4444; background:#321e27; }
+    .ttl-score-positive h3 { color:#86efac; } .ttl-score-negative h3 { color:#fca5a5; }
+    .ttl-break-controls { position:absolute; z-index:24; display:flex; direction:ltr; transform:translate(-50%,-50%); border-radius:6px; overflow:hidden; box-shadow:0 2px 8px #0009; }
+    .ttl-break-controls button { width:25px; height:24px; padding:0; border:1px solid #475569; color:#cbd5e1; background:#172033; cursor:pointer; }
+    .ttl-break-controls button.is-yes { color:#fff; background:#15803d; }
+    .ttl-break-controls button.is-no { color:#fff; background:#b91c1c; }
     @media(max-width:800px) { .ttl-chart-toolbar { display:flex; flex-wrap:wrap; } .ttl-timeframes { order:3; width:100%; } .ttl-drawing-controls { margin-inline-start:auto; } .ttl-result-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-    @media(max-width:640px) { .ttl-page{padding:0 10px}.ttl-card{padding:15px}#ttl-chart{height:360px}.ttl-result-grid{gap:8px} }
-    @media(prefers-reduced-motion:reduce) { .ttl-tab-button.has-alert { animation:none; } }
+    @media(max-width:768px) { .ttl-page { inset:0 0 60px; } .ttl-result-section { bottom:calc(var(--ttl-time-height, 0px) + 68px); max-height:35vh; } }
+    @media(max-width:640px) { .ttl-card{padding:6px} }
+    @media(prefers-reduced-motion:reduce) { .ttl-tab-button.is-urgent { animation:none; } }
 </style>
 @endpush
 
@@ -66,15 +124,12 @@
 <main class="ttl-page" dir="rtl">
     <section class="ttl-card ttl-main-card">
         <div class="ttl-chart-toolbar">
-            <div class="ttl-tabs" role="tablist" aria-label="بخش‌های استراتژی">
-                <button id="ttl-tab-chart" class="ttl-tab-button" type="button" role="tab" aria-selected="true" aria-controls="ttl-panel-chart" tabindex="0" aria-label="چارت و نتیجه" title="چارت و نتیجه">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/><path d="M17 5h2v2"/></svg>
-                </button>
-                <button id="ttl-tab-news" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-news" tabindex="-1" aria-label="اخبار" title="اخبار">
+            <div class="ttl-tabs" role="group" aria-label="بخش‌های استراتژی">
+                <button id="ttl-tab-news" class="ttl-tab-button" type="button" aria-haspopup="dialog" aria-controls="ttl-panel-news" aria-label="اخبار" title="اخبار">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 9h8M8 13h3M15 13h1M8 16h3M15 16h1"/></svg>
                     <span id="ttl-news-alert-mark" class="ttl-alert-mark" aria-hidden="true" hidden>!</span>
                 </button>
-                <button id="ttl-tab-rules" class="ttl-tab-button" type="button" role="tab" aria-selected="false" aria-controls="ttl-panel-rules" tabindex="-1" aria-label="قوانین معامله" title="قوانین معامله">
+                <button id="ttl-tab-rules" class="ttl-tab-button" type="button" aria-haspopup="dialog" aria-controls="ttl-panel-rules" aria-label="قوانین معامله" title="قوانین معامله">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
                 </button>
             </div>
@@ -84,10 +139,18 @@
                         <option value="{{ $market }}" {{ $market === 'ETHUSDT' ? 'selected' : '' }}>{{ $market }}</option>
                     @endforeach
                 </select>
+                <select id="ttl-strategy" class="ttl-market" aria-label="استراتژی فعال">
+                    @foreach($chartStrategies as $strategyNumber)
+                        <option value="{{ $strategyNumber }}">استراتژی {{ $strategyNumber }}</option>
+                    @endforeach
+                </select>
                 <div id="ttl-timeframes" class="ttl-timeframes" role="group" aria-label="بازه زمانی نمودار"></div>
                 <div class="ttl-drawing-controls" role="group" aria-label="ابزارهای رسم">
                     <button id="ttl-draw-line" type="button" title="رسم ترندلاین" aria-label="رسم ترندلاین" aria-pressed="false">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 10 13 14 15 21 6"/><circle cx="4" cy="19" r="1.5"/><circle cx="10" cy="13" r="1.5"/><circle cx="14" cy="15" r="1.5"/><circle cx="21" cy="6" r="1.5"/></svg>
+                    </button>
+                    <button id="ttl-draw-dashed-line" type="button" title="رسم خط‌چین ساده" aria-label="رسم خط‌چین ساده" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 20 5" stroke-dasharray="3 3"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg>
                     </button>
                     <button id="ttl-draw-zone" type="button" title="رسم محدودهٔ معامله" aria-label="رسم محدودهٔ معامله" aria-pressed="false">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2"/><path d="M8 9h8v6H8z"/></svg>
@@ -96,44 +159,52 @@
             </div>
         </div>
 
-        <section id="ttl-panel-chart" role="tabpanel" aria-labelledby="ttl-tab-chart">
+        <section id="ttl-panel-chart" aria-label="چارت و نتیجه">
             <span id="ttl-status" class="ttl-status" role="status" aria-live="polite"></span>
             <div class="ttl-chart-wrap" id="ttl-chart-wrap">
+                <div id="ttl-drawing-loading" class="ttl-drawing-loading" role="status" hidden><span class="ttl-spinner"></span> در حال ثبت محدوده…</div>
                 <div id="ttl-chart"></div>
                 <canvas id="ttl-drawing-layer" aria-label="لایهٔ رسم ترندلاین و محدودهٔ معامله"></canvas>
+                <div id="ttl-break-controls-layer"></div>
+                <button id="ttl-simulation-marker" class="ttl-simulation-marker" type="button" title="جابجایی قیمت فرضی" aria-label="جابجایی قیمت فرضی" hidden>✥</button>
+                <div id="ttl-crosshair-x" class="ttl-crosshair ttl-crosshair-x" hidden></div>
+                <div id="ttl-crosshair-y" class="ttl-crosshair ttl-crosshair-y" hidden></div>
                 <div id="ttl-empty" class="ttl-empty" role="img" aria-label="داده‌ای برای نمودار موجود نیست" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 16h36M14 25h5M29 25h5M16 33h16M10 6l28 36"/></svg></div>
+                <div id="ttl-candle-info" class="ttl-candle-info" aria-live="polite" hidden></div>
+                <div id="ttl-axis-countdown" class="ttl-axis-countdown" hidden></div>
+                <div id="ttl-axis-cursor" class="ttl-axis-cursor" hidden></div>
             </div>
             <div id="ttl-lines-list" class="ttl-lines-list" aria-live="polite"></div>
 
-            <section class="ttl-result-section" aria-label="نتیجهٔ معامله">
-                <div class="ttl-result-grid" aria-live="polite">
-                    <div class="ttl-result-item"><span>جهت معامله</span><strong id="ttl-result-side">در انتظار تعریف قواعد</strong></div>
-                    <div class="ttl-result-item"><span>نقطهٔ ورود</span><strong id="ttl-result-entry">—</strong></div>
-                    <div class="ttl-result-item"><span>حد سود (TP)</span><strong id="ttl-result-tp">—</strong></div>
-                    <div class="ttl-result-item"><span>حد ضرر (SL)</span><strong id="ttl-result-sl">—</strong></div>
-                </div>
-                <p id="ttl-result-note" class="ttl-result-note">پس از تعریف قواعد استراتژی، جهت بای یا سل و مقادیر ورود، حد سود و حد ضرر در این بخش نمایش داده می‌شوند.</p>
+            <section id="ttl-result-section" class="ttl-result-section" aria-label="نتیجهٔ معامله">
+                <div class="ttl-result-header"><strong id="ttl-result-side" class="ttl-result-signal" aria-live="polite">—</strong><button id="ttl-simulation-control" class="ttl-simulation-control" type="button" aria-label="کشیدن قیمت فرضی روی چارت" title="برای بررسی قیمت فرضی روی چارت بکشید">✥</button><button id="ttl-result-info" class="ttl-result-info" type="button" aria-label="جزئیات تحلیل" title="جزئیات تحلیل">ⓘ<span id="ttl-analysis-loading" class="ttl-spinner" role="status" aria-label="در حال محاسبه تحلیل" hidden></span></button></div>
+                <div id="ttl-compact-levels" class="ttl-compact-levels" aria-live="polite"></div>
             </section>
+            <dialog id="ttl-result-dialog" class="ttl-dialog" aria-labelledby="ttl-dialog-title">
+                <header><h2 id="ttl-dialog-title">جزئیات تحلیل</h2><button id="ttl-dialog-close" class="ttl-dialog-close" type="button" aria-label="بستن">✕</button></header>
+                <p id="ttl-result-note" class="ttl-result-note"></p>
+                <div id="ttl-strategy-results" class="ttl-result-note" aria-live="polite"></div>
+            </dialog>
         </section>
 
-        <section id="ttl-panel-news" role="tabpanel" aria-labelledby="ttl-tab-news" hidden>
+        <dialog id="ttl-panel-news" class="ttl-dialog" aria-labelledby="ttl-news-title">
+            <header><h2 id="ttl-news-title">اخبار</h2><button id="ttl-news-close" class="ttl-dialog-close" type="button" aria-label="بستن">✕</button></header>
             <p id="ttl-news-alert-message" class="ttl-news-alert" role="alert" hidden></p>
+            <p id="ttl-news-status" role="status" hidden></p>
             <div class="ttl-news-table-wrap">
                 <table class="ttl-news-table">
                     <thead><tr><th>زمان (تهران)</th><th>رویداد</th><th>اهمیت</th><th>پیش‌بینی</th><th>قبلی</th></tr></thead>
                     <tbody id="ttl-news-rows"><tr><td colspan="5">در حال دریافت…</td></tr></tbody>
                 </table>
             </div>
-        </section>
+        </dialog>
 
-        <section id="ttl-panel-rules" role="tabpanel" aria-labelledby="ttl-tab-rules" hidden>
-            <h2>قوانین معامله</h2>
+        <dialog id="ttl-panel-rules" class="ttl-dialog" aria-labelledby="ttl-rules-title">
+            <header><h2 id="ttl-rules-title">قوانین معامله</h2><button id="ttl-rules-close" class="ttl-dialog-close" type="button" aria-label="بستن">✕</button></header>
             <div id="ttl-rules-content" class="ttl-rules-placeholder" aria-live="polite">
-                <p>قوانین معامله هنوز ثبت نشده‌اند.</p>
-                <p>این بخش برای نمایش مرحله‌به‌مرحلهٔ قواعد کندلی و شرایط تأیید سیگنال در نظر گرفته شده است.</p>
-                <p>پس از تعریف قواعد، متن هر قانون در یک خط جداگانه نمایش داده می‌شود.</p>
+                <p>قوانین این استراتژی هنوز ثبت نشده‌اند.</p>
             </div>
-        </section>
+        </dialog>
     </section>
 </main>
 @endsection
@@ -151,53 +222,91 @@
     const empty = document.getElementById('ttl-empty');
     const timeframeBox = document.getElementById('ttl-timeframes');
     const marketField = document.getElementById('ttl-market');
-    const chartControls = document.getElementById('ttl-chart-controls');
     const linesList = document.getElementById('ttl-lines-list');
     const drawButton = document.getElementById('ttl-draw-line');
+    const dashedLineButton = document.getElementById('ttl-draw-dashed-line');
     const zoneButton = document.getElementById('ttl-draw-zone');
     const tabButtons = {
-        chart: document.getElementById('ttl-tab-chart'),
         news: document.getElementById('ttl-tab-news'),
         rules: document.getElementById('ttl-tab-rules')
     };
-    const tabPanels = {
-        chart: document.getElementById('ttl-panel-chart'),
-        news: document.getElementById('ttl-panel-news'),
-        rules: document.getElementById('ttl-panel-rules')
-    };
-    const deleteUrlTemplate = @json(route('strategies.three-trend-lines.lines.destroy', ['trendLine' => '__ID__']));
-    const updateUrlTemplate = @json(route('strategies.three-trend-lines.lines.update', ['trendLine' => '__ID__']));
+    const newsDialog = document.getElementById('ttl-panel-news');
+    const rulesDialog = document.getElementById('ttl-panel-rules');
+    const deleteUrlTemplate = @json(route('chart.lines.destroy', ['trendLine' => '__ID__']));
+    const updateUrlTemplate = @json(route('chart.lines.update', ['trendLine' => '__ID__']));
     if (!window.LightweightCharts) { status.textContent = 'کتابخانه نمودار بارگذاری نشد.'; return; }
 
     const chart = LightweightCharts.createChart(el, {
         width: el.clientWidth, height: el.clientHeight,
         layout: { background: { type: 'solid', color: '#0f172a' }, textColor: '#cbd5e1' },
         grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal, vertLine:{visible:false}, horzLine:{visible:false, labelVisible:false} },
         rightPriceScale: { borderColor: '#334155', scaleMargins: { top: 0.1, bottom: 0.1 } },
         timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false, barSpacing: 6, rightOffset: 8, shiftVisibleRangeOnNewBar: false },
         localization: { locale: 'en-US' }
     });
     const series = chart.addCandlestickSeries({ upColor:'#22c55e', downColor:'#ef4444', borderUpColor:'#22c55e', borderDownColor:'#ef4444', wickUpColor:'#22c55e', wickDownColor:'#ef4444' });
 
-    function activateTab(name) {
-        chartControls.hidden = name !== 'chart';
-        Object.keys(tabButtons).forEach(key => {
-            const selected = key === name;
-            tabButtons[key].setAttribute('aria-selected', selected ? 'true' : 'false');
-            tabButtons[key].tabIndex = selected ? 0 : -1;
-            tabPanels[key].hidden = !selected;
-        });
-        if (name === 'chart') {
-            window.requestAnimationFrame(() => {
-                if (!el.clientWidth) return;
-                chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
-                resizeCanvas();
-            });
-        }
-    }
-    Object.entries(tabButtons).forEach(([name, button]) => button.addEventListener('click', () => activateTab(name)));
+    tabButtons.news.addEventListener('click', () => newsDialog.showModal());
+    tabButtons.rules.addEventListener('click', () => rulesDialog.showModal());
+    document.getElementById('ttl-news-close').addEventListener('click', () => newsDialog.close());
+    document.getElementById('ttl-rules-close').addEventListener('click', () => rulesDialog.close());
 
     let timeframe = '5m';
+    try { timeframe = localStorage.getItem('chart.timeframe') || timeframe; } catch (_) {}
+    const candleInfo = document.getElementById('ttl-candle-info');
+    const strategyField = document.getElementById('ttl-strategy');
+    const strategyOptions = @json($chartStrategyOptions);
+    const activeStrategyOptions = () => strategyOptions[strategyField.value] || {};
+    const usesGoldenZones = () => !!activeStrategyOptions().golden_zones;
+    const strategyRules = {1: [
+        'اگر محدوده معامله فعال کاملاً پایین منطقه سبز سه ترند لاین یا کاملاً بالای منطقه قرمز آن باشد، تا پیش از نخستین برخورد قیمت به محدوده معامله، ۳- امتیاز ریسک یک بار اعمال می‌شود. برخورد سایه نیز کافی است.',
+        'جهت محدوده: ورود کندل از بالا، خرید و ورود از پایین، فروش است؛ برخورد سایه کندل کافی است.',
+        'بررسی از ابتدای رسم شروع می‌شود. محدوده به‌طور پیش‌فرض با کندل‌های جدید گسترش می‌یابد و می‌توان پایان آن را مشخص کرد.',
+        'پس از ورود قیمت، محدوده فعال ۵ امتیاز پایه دارد. اگر ارتفاع محدوده حداکثر ۰٫۲٪ قیمت پایین آن باشد، یک ورود در وسط با حجم کامل داریم. در غیر این صورت میانگین ارتفاع کندل‌ها از ۱۰ کندل پیش از شروع محدوده تا نخستین ورود محاسبه می‌شود؛ اگر ارتفاع محدوده بیش از ۱۰ برابر میانگین باشد، دو ورود دستی هر کدام با حجم ۵۰٪ تعیین می‌شود؛ در غیر این صورت ورودها در ابتدا، وسط و انتها با حجم‌های ۲۵٪، ۵۰٪ و ۲۵٪ هستند.',
+        'حد ضرر و حد سود الزامی و قابل جابه‌جایی هستند؛ فاصله پیش‌فرض هر کدام از لبه مربوط، یک ارتفاع محدوده است. برخوردهای گذشته از شروع محدوده نیز بررسی می‌شوند.',
+        'نتیجه استراتژی برای اولین محدوده معتبر پیش روی قیمت نمایش داده می‌شود؛ پس از عبور از آن، محدوده بعدی بررسی می‌شود. بین محدوده خرید و فروش، محدوده نزدیک‌تر انتخاب می‌شود.',
+        'پس از ورود، حرکت به سمت حد سود به ازای هر یک‌پنجم فاصله لبه ورود تا TP، یک امتیاز کم می‌کند؛ برخورد به TP یا صفر شدن امتیاز، محدوده را منقضی می‌کند.',
+        'برخورد سایه به SL نیز محدوده را منقضی می‌کند. محدوده منقضی تا گذشت یک برابر عرض آن قفل است؛ ناحیه بین SL و TP هاشور می‌خورد و رسم محدوده جدید در آن مجاز نیست.',
+        'در هم‌پوشانی کامل یا جزئی محدوده‌های معتبر، امتیاز هر محدوده لحاظ می‌شود و امتیاز محدوده کوچک‌تر از نظر ارتفاع ۵۰٪ افزایش می‌یابد. امتیازهای خرید و فروش از هم کسر می‌شوند و پله‌های ورود هر محدوده مستقل هستند.',
+        'از ۳۰ دقیقه پیش تا ۳۰ دقیقه پس از خبر، خبر مهم ۳- و خبر متوسط ۱- امتیاز دارد. برای خبرهای هم‌زمان فقط قوی‌ترین امتیاز و برای زمان‌های متفاوت مجموع امتیازها اعمال می‌شود.',
+        'پس از برخورد SL، تا گذشت دو برابر عرض محدوده از زمان برخورد، امتیاز ریسک ۲- است؛ اگر چند حد ضرر هم‌زمان فعال باشند این امتیاز فقط یک بار اعمال می‌شود.',
+        'برای دو محدوده جدا و هم‌جهت در مسیر قیمت، اگر محدوده بعدی بزرگ‌تر باشد، محدوده اول ۲- و محدوده دوم ۲+ امتیاز دارد؛ اگر کوچک‌تر باشد، به‌ترتیب ۱- و ۱+ امتیاز دارد. مسیر خرید رو به پایین و مسیر فروش رو به بالاست.',
+        'نسبت سود به ضرر با ورود فرضی در وسط محدوده و حجم یک واحد محاسبه می‌شود؛ کارمزد ورود میکر، کارمزد خروج در TP میکر و در SL تیکر است و نرخ‌ها از تنظیمات صرافی فعال گرفته می‌شوند. نسبت بالاتر از یک‌سوم ۱+، برابر یک‌سوم صفر و کمتر از یک‌سوم ۳- امتیاز دارد؛ با عبور از هر آستانه یک‌چهارم تا یک‌پنجاهم، امتیاز به‌ترتیب تا ۵۰- کاهش می‌یابد.',
+        'مجموع عوامل ریسک یک بار به اختلاف امتیاز خرید و فروش اضافه می‌شود؛ اگر قدرت نهایی به صفر یا کمتر برسد، سیگنال ورود نمایش داده نمی‌شود.'
+    ]};
+    function renderStrategyRules() {
+        const number = strategyField.value;
+        document.getElementById('ttl-rules-title').textContent = `قوانین معامله استراتژی ${number}`;
+        const content = document.getElementById('ttl-rules-content');
+        content.replaceChildren();
+        const rules = strategyRules[number] || [];
+        if (!rules.length) { content.textContent = 'قوانین این استراتژی هنوز ثبت نشده‌اند.'; return; }
+        const groups = [
+            ['قوانین سه ترندلاین', [
+                'ترندلاین‌های صعودی و نزولی جدا بررسی می‌شوند؛ خط‌چین ساده و خطوط افقی در استراتژی شرکت ندارند.',
+                'هر خط حداقل دو ناحیه تماس دارد؛ تماس سایه یا بدنه با تلرانس ۲۵٪ ارتفاع کندل پذیرفته است. تماس‌های متوالی و تماس‌هایی با یک یا دو کندل فاصله یک ناحیه‌اند؛ فاصله نخستین و آخرین ناحیه حداقل ۲۰٪ طول خط است.',
+                'شمارش تماس‌ها پس از بسته‌شدن کندل آن‌سوی خط با تلرانس شکست ۱۰٪ متوقف می‌شود؛ اعتبار با کندل‌های بسته‌شده تایم‌فریم بررسی می‌شود.',
+                'شروع خط اول پیش از خط دوم و شروع خط دوم پیش از خط سوم است؛ طول خطوط با هم مقایسه نمی‌شود. سه خط هم‌جهت به‌ترتیب شیب بیشتر دارند؛ امتداد دوم و سوم به عقب باید ۱۰٪ تا ۹۰٪ بخش میانی خط پیشین را قطع کند.',
+                'محدوده بین خطوط دوم و سوم بدون نیاز به شکست خط سوم رسم می‌شود؛ ناحیه خطوط صعودی فروش و ناحیه خطوط نزولی خرید است. در ۴۰٪ نزدیک خط سوم امتیاز ۵ و در بخش بعدی امتیاز ۳ است.',
+                'برخورد قیمت به ۲۰٪ نزدیک خط دوم ناحیه را منقضی و خاکستری و هاشور می‌کند. شکست خط دوم با بدنه کامل کندل و تلرانس ۱۰٪، خط سوم را حذف می‌کند.',
+                'پس از عبور قیمت از خط سوم، تأیید یا رد شکست روی خط قابل تغییر است. پس از تأیید شکست، بسته‌شدن کندل در سمت اولیه خط در تایم‌فریم تأیید، خط سوم را حذف می‌کند.',
+                'خطوط معتبر برای تایم‌فریم تا ۱۵ دقیقه به‌ترتیب ۳۰، ۲۵ و ۲۰ کندل و در تایم‌فریم بالاتر ۲۰، ۱۵ و ۱۰ کندل جلوتر امتداد می‌یابند؛ اگر خط بلندتر باشد کوتاه نمی‌شود.',
+                'اگر تمام محدوده خط دوم و سوم یکی از نواحی داخل ناحیه مقابل باشد، ناحیه داخلی ۲ امتیاز اضافه دارد.'
+            ]],
+            ['قوانین محدوده معامله', rules.slice(1, 9).concat(rules.slice(10, 13))],
+            ['قوانین مشترک', [rules[0], rules[9], rules[13], 'قیمت فرضی از طریق نشانگر چارت بررسی می‌شود و برخوردهای شبیه‌سازی‌شده از زمان شروع محدوده لحاظ می‌شوند.']]
+        ];
+        groups.forEach(([title, entries]) => {
+            const section = document.createElement('section'); section.className = 'ttl-rule-group';
+            const heading = document.createElement('h3'); heading.textContent = title; section.appendChild(heading);
+            entries.forEach(text => { const paragraph = document.createElement('p'); paragraph.textContent = text; section.appendChild(paragraph); });
+            content.appendChild(section);
+        });
+    }
+    renderStrategyRules();
+    const axisCountdown = document.getElementById('ttl-axis-countdown');
+    const axisCursor = document.getElementById('ttl-axis-cursor');
     let requestId = 0;
     let renderedTimeframe = null;
     let renderedCandles = [];
@@ -209,10 +318,346 @@
     let pendingAnchor = null;
     let hoverAnchor = null;
     let shapes = [];
+    const shapeSaves = new Map();
+    const shapeDeletes = new Set();
     let selectedShapeId = null;
     let dragState = null;
     let candleTimes = [];
+    let analysisRequestId = 0;
+    let analysisRunning = null;
+    let analysisPending = false;
+    let analysisFailed = false;
+    let analysisDebouncePromise = null;
+    let analysisDebounceTimer = null;
+    let analysisDebounceResolve = null;
+    let simulationPoint = null;
+    let simulationDrag = null;
+    let simulationTouchedZoneIds = new Set();
+    let suppressSimulationClick = false;
+    const simulationControl = document.getElementById('ttl-simulation-control');
+    const simulationMarker = document.getElementById('ttl-simulation-marker');
+    let linesRequestId = 0;
+    let analysisZones = new Map();
+    let trendLineZones = [];
+    let trendLineExtensions = {};
+    let manualEntryZoneId = null;
+    const breakConfirmationPending = new Set();
+    let analysisCandleTime = null;
     const lineColors = ['#f59e0b', '#38bdf8', '#f472b6', '#a78bfa', '#34d399'];
+    const resultDialog = document.getElementById('ttl-result-dialog');
+    const resultSection = document.getElementById('ttl-result-section');
+    function updateStrategyPresentation() {
+        resultSection.hidden = !activeStrategyOptions().show_result;
+        if (resultSection.hidden && resultDialog.open) resultDialog.close();
+    }
+    updateStrategyPresentation();
+    document.getElementById('ttl-result-info').addEventListener('click', () => { resultDialog.showModal(); refreshAnalysis(true); });
+    document.getElementById('ttl-dialog-close').addEventListener('click', () => resultDialog.close());
+    document.querySelectorAll('dialog.ttl-dialog').forEach(dialog => {
+        let pressedOutside = false;
+        const outside = event => {
+            const bounds = dialog.getBoundingClientRect();
+            return event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom;
+        };
+        dialog.addEventListener('pointerdown', event => { pressedOutside = event.target === dialog && outside(event); });
+        dialog.addEventListener('click', event => {
+            if (pressedOutside && event.target === dialog && outside(event)) dialog.close();
+            pressedOutside = false;
+        });
+    });
+    const formatPrice = value => Number(value).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:false});
+
+    function addNumber(parent, value, reached = false) {
+        const number = document.createElement('span');
+        number.className = reached ? 'ttl-number ttl-entry-reached' : 'ttl-number';
+        number.textContent = value;
+        parent.appendChild(number);
+    }
+
+    function addEntries(parent, entries, withVolume = false) {
+        entries.forEach((entry, index) => {
+            if (index) parent.append(' - ');
+            addNumber(parent, formatPrice(entry.price), entry.reached);
+            if (withVolume) { parent.append(' (حجم '); addNumber(parent, entry.volume * 25); parent.append('٪)'); }
+        });
+    }
+
+    strategyField.addEventListener('change', () => {
+        clearSimulation(false);
+        renderStrategyRules();
+        updateStrategyPresentation();
+        analysisRequestId++;
+        linesRequestId++;
+        analysisZones.clear();
+        analysisCandleTime = null;
+        linesLoaded = false;
+        dragState = null;
+        selectedShapeId = null;
+        trendLineZones = [];
+        trendLineExtensions = {};
+        setActiveTool(null);
+        renderShapes([]);
+        document.getElementById('ttl-result-side').textContent = 'در حال بررسی';
+        document.getElementById('ttl-compact-levels').textContent = '';
+        loadTrendLines();
+        refreshAnalysis();
+    });
+
+    function refreshAnalysis(periodic = false) {
+        if (analysisRunning) {
+            if (!periodic) {
+                analysisPending = true;
+                analysisRequestId++;
+            }
+            return analysisRunning;
+        }
+        if (!periodic) {
+            if (!analysisDebouncePromise) {
+                analysisDebouncePromise = new Promise(resolve => {
+                    analysisDebounceResolve = resolve;
+                });
+            }
+            clearTimeout(analysisDebounceTimer);
+            analysisDebounceTimer = setTimeout(() => {
+                const resolve = analysisDebounceResolve;
+                analysisDebouncePromise = null;
+                analysisDebounceResolve = null;
+                analysisDebounceTimer = null;
+                resolve(runAnalysis());
+            }, 1000);
+            return analysisDebouncePromise;
+        }
+        return analysisDebouncePromise || runAnalysis();
+    }
+
+    function runAnalysis() {
+        document.getElementById('ttl-analysis-loading').hidden = false;
+        analysisFailed = false;
+        analysisRunning = (async () => {
+            do {
+                analysisPending = false;
+                await performAnalysis();
+                if (analysisPending) await new Promise(resolve => setTimeout(resolve, 1000));
+            } while (analysisPending);
+        })().finally(() => {
+            analysisRunning = null;
+            document.getElementById('ttl-analysis-loading').hidden = true;
+        });
+        return analysisRunning;
+    }
+
+    async function performAnalysis() {
+        const id = ++analysisRequestId;
+        const symbol = marketField.value, frame = timeframe, strategyNumber = strategyField.value;
+        if (!symbol) return;
+        const note = document.getElementById('ttl-result-note');
+        const list = document.getElementById('ttl-strategy-results');
+        try {
+            const params = new URLSearchParams({symbol, timeframe: frame, strategy: strategyNumber});
+            if (simulationPoint) {
+                params.set('simulation_price', String(simulationPoint.price));
+                simulationTouchedZoneIds.forEach(id => params.append('simulation_touched_zone_ids[]', String(id)));
+            }
+            const response = await fetch(@json(route('chart.analysis')) + '?' + params, {headers:{Accept:'application/json'}, cache:'no-store'});
+            if (!response.ok) throw new Error('analysis failed');
+            const result = await response.json();
+            if (id !== analysisRequestId || symbol !== marketField.value || frame !== timeframe || strategyNumber !== strategyField.value) return;
+            const data = result.data;
+            if (data.deleted_trend_line_ids?.length) {
+                const deleted = new Set(data.deleted_trend_line_ids.map(Number));
+                shapes = shapes.filter(shape => !deleted.has(Number(shape.id)));
+            }
+            analysisZones = new Map((usesGoldenZones() ? data.strategies.flatMap(strategy => strategy.zones || []) : []).map(zone => [Number(zone.id), zone]));
+            trendLineZones = data.strategies.flatMap(strategy => strategy.trend_line_zones || []);
+            trendLineExtensions = data.strategies[0]?.trend_line_extensions || {};
+            analysisCandleTime = data.strategies.find(strategy => strategy.latest_candle_time != null)?.latest_candle_time ?? null;
+            if (analysisZones.get(Number(selectedShapeId))?.expired) {
+                const dragged = shapes.find(shape => Number(shape.id) === dragState?.id);
+                if (dragged) Object.assign(dragged, dragState.initial);
+                dragState = null; selectedShapeId = null;
+            }
+            renderShapes(shapes);
+            if (!activeStrategyOptions().show_result) return;
+            const labels = {buy:'خرید', sell:'فروش'};
+            const signal = document.getElementById('ttl-result-side');
+            const strength = data.overall.strength ?? Math.abs(data.overall.scores.buy - data.overall.scores.sell);
+            signal.textContent = data.overall.signal ? `${data.overall.signal === 'buy' ? '↑' : '↓'} ` : '—';
+            if (data.overall.signal) {
+                const number = document.createElement('span');
+                number.className = 'ttl-number';
+                number.textContent = Number(strength.toFixed(2));
+                signal.appendChild(number);
+            }
+            signal.dataset.side = data.overall.signal || '';
+            signal.setAttribute('aria-label', data.overall.signal ? `${labels[data.overall.signal]} با قدرت ${strength}` : 'بدون سیگنال');
+            const levels = document.getElementById('ttl-compact-levels');
+            levels.replaceChildren();
+            const matchingZones = Array.from(analysisZones.values()).filter(zone => data.overall.signal && !zone.expired && zone.score > 0 && zone.entries?.length);
+            matchingZones.forEach(zone => {
+                const row = document.createElement('div');
+                row.className = 'ttl-level-row';
+                const entries = document.createElement('span');
+                entries.className = 'ttl-level-group';
+                entries.append(`ورود ${labels[zone.direction || zone.preview_direction] || ''}: `);
+                addEntries(entries, zone.entries);
+                const stop = document.createElement('span');
+                stop.className = 'ttl-level-group';
+                stop.append('SL: ');
+                if (zone.stop_loss !== null) addNumber(stop, formatPrice(zone.stop_loss)); else stop.append('—');
+                const target = document.createElement('span');
+                target.className = 'ttl-level-group';
+                target.append('TP: ');
+                if (zone.take_profit !== null) addNumber(target, formatPrice(zone.take_profit)); else target.append('—');
+                row.append(entries, stop, target);
+                levels.appendChild(row);
+            });
+            note.replaceChildren();
+            if (simulationPoint) note.append(`قیمت فرضی: ${formatPrice(simulationPoint.price)} - `);
+            const hasScores = data.overall.scores.buy > 0 || data.overall.scores.sell > 0 || data.strategies.some(strategy => strategy.risk?.components?.length);
+            if (hasScores) [['امتیاز خرید', data.overall.scores.buy], ['امتیاز فروش', data.overall.scores.sell], ['امتیاز ریسک', data.overall.risk ?? 0], ['قدرت نهایی', Number(strength.toFixed(4))]].filter(([label, value]) => value !== 0 || label === 'قدرت نهایی').forEach(([label, value], index) => {
+                if (index) note.append(' - ');
+                note.append(`${label}: `); addNumber(note, value);
+            });
+            if (data.overall.signal) note.append(' به نفع ' + labels[data.overall.signal]);
+            list.replaceChildren();
+            data.strategies.forEach(strategy => {
+                if (!(strategy.scores?.buy > 0 || strategy.scores?.sell > 0 || strategy.risk?.components?.length || strategy.trend_line_quality?.length || strategy.trend_line_diagnostics)) return;
+                const row = document.createElement('p');
+                row.append('استراتژی '); addNumber(row, strategy.number);
+                row.append(`: ${labels[strategy.signal] || 'بدون سیگنال'} - امتیاز فعلی: `); addNumber(row, strategy.weight ?? 0);
+                if (strategy.max_weight) { row.append(' از '); addNumber(row, strategy.max_weight); }
+                if (strategy.message) row.append(' — ' + strategy.message);
+                list.appendChild(row);
+                const positive = document.createElement('section');
+                positive.className = 'ttl-analysis-group ttl-score-positive';
+                const negative = document.createElement('section');
+                negative.className = 'ttl-analysis-group ttl-score-negative';
+                const positiveTitle = document.createElement('h3'); positiveTitle.textContent = 'منابع امتیاز مثبت'; positive.appendChild(positiveTitle);
+                const negativeTitle = document.createElement('h3'); negativeTitle.textContent = 'عوامل امتیاز منفی'; negative.appendChild(negativeTitle);
+                (strategy.zones || []).filter(zone => zone.score > 0).forEach(zone => {
+                    const detail = document.createElement('p');
+                    const index = shapes.findIndex(shape => Number(shape.id) === Number(zone.id));
+                    detail.append(`محدوده معامله ${index >= 0 ? index + 1 : zone.id} - ${labels[zone.direction] || ''}: `); addNumber(detail, zone.score);
+                    if (zone.overlap_bonus) detail.append(` - ضریب هم‌پوشانی ${Number((zone.overlap_bonus * 100).toFixed(2))}٪`);
+                    positive.appendChild(detail);
+                });
+                (strategy.trend_line_zones || []).filter(zone => zone.score > 0).forEach(zone => {
+                    const detail = document.createElement('p');
+                    detail.append(`سه ترند لاین - ${labels[zone.direction]}: `); addNumber(detail, zone.score);
+                    if (zone.overlap_bonus) { detail.append(' - شامل امتیاز هم‌پوشانی: '); addNumber(detail, zone.overlap_bonus); }
+                    positive.appendChild(detail);
+                });
+                (strategy.risk?.components || []).filter(component => component.score !== 0).forEach(component => {
+                    const detail = document.createElement('p');
+                    detail.append(`${component.label}: `); addNumber(detail, component.score);
+                    if (component.ratio != null) { detail.append(' - نسبت سود به ضرر پس از کارمزد: '); addNumber(detail, Number(component.ratio.toFixed(3))); }
+                    if (component.entry != null) { detail.append(' - ورود فرضی وسط محدوده: '); addNumber(detail, formatPrice(component.entry)); }
+                    (component.score > 0 ? positive : negative).appendChild(detail);
+                });
+                if (positive.childElementCount > 1) list.appendChild(positive);
+                if (negative.childElementCount > 1) list.appendChild(negative);
+                const qualitySection = document.createElement('section');
+                qualitySection.className = 'ttl-analysis-group';
+                (strategy.trend_line_quality || []).forEach(line => {
+                    const detail = document.createElement('p');
+                    const index = shapes.findIndex(shape => Number(shape.id) === Number(line.id));
+                    detail.append('اعتبار ترند لاین '); addNumber(detail, index >= 0 ? index + 1 : line.id);
+                    detail.append(' - تعداد نواحی تماس: '); addNumber(detail, line.contacts);
+                    detail.append(' - فاصلهٔ تماس‌ها از طول خط: '); addNumber(detail, Number((line.coverage * 100).toFixed(1))); detail.append('٪');
+                    qualitySection.appendChild(detail);
+                });
+                if (strategy.trend_line_diagnostics) {
+                    const diagnostics = strategy.trend_line_diagnostics;
+                    const panel = document.createElement('details');
+                    panel.open = true;
+                    const title = document.createElement('summary');
+                    title.textContent = 'بررسی موقت قوانین سه ترند لاین';
+                    panel.appendChild(title);
+                    const description = document.createElement('p');
+                    description.textContent = `تایم‌فریم ${frame} - تعداد کندل‌های بسته در تحلیل: ${diagnostics.closed_candles}. شماره‌ها مطابق فهرست شکل‌ها هستند.`;
+                    panel.appendChild(description);
+                    const check = (parent, passed, text) => {
+                        const row = document.createElement('p');
+                        row.textContent = `${passed ? '✓' : '✕'} ${text}`;
+                        row.style.color = passed ? '#86efac' : '#fca5a5';
+                        parent.appendChild(row);
+                    };
+                    Object.entries(diagnostics.directions).forEach(([direction, data]) => {
+                        const heading = document.createElement('p');
+                        const states = {none: 'محدوده‌ای تشکیل نشده', active: 'محدوده معتبر است', expired: 'محدوده منقضی شده است'};
+                        heading.textContent = `${direction === 'sell' ? 'خطوط صعودی / فروش' : 'خطوط نزولی / خرید'}: ${data.line_count} خط - ${states[data.zone]}`;
+                        panel.appendChild(heading);
+                        check(panel, data.line_count >= 3, 'حداقل سه خط هم‌جهت');
+                        if (diagnostics.closed_candles < 2) {
+                            check(panel, false, 'حداقل دو کندل بسته برای بررسی لازم است');
+                        }
+                        data.combinations.forEach((combination, combinationIndex) => {
+                            const group = document.createElement('div');
+                            const lineNames = combination.lines.map(line => {
+                                const index = shapes.findIndex(shape => Number(shape.id) === Number(line.id));
+                                return index >= 0 ? index + 1 : `شناسه ${line.id}`;
+                            });
+                            const groupTitle = document.createElement('p');
+                            groupTitle.textContent = `ترکیب ${combinationIndex + 1}: خطوط اول، دوم، سوم = ${lineNames.join('، ')}`;
+                            group.appendChild(groupTitle);
+                            combination.lines.forEach((line, index) => {
+                                const coverage = Number((line.coverage * 100).toFixed(1));
+                                check(group, line.contacts >= 2, `خط ${lineNames[index]}: حداقل دو ناحیه تماس مجزا (فعلی: ${line.contacts})`);
+                                check(group, line.coverage >= 0.2, `خط ${lineNames[index]}: فاصله تماس‌ها حداقل ۲۰٪ طول خط (فعلی: ${coverage}٪)`);
+                                if (line.stopped_at !== null) {
+                                    const note = document.createElement('p');
+                                    note.textContent = `خط ${lineNames[index]}: شمارش تماس‌ها با شکست خط متوقف شده است؛ فقط تماس‌های قبل از شکست لحاظ می‌شوند.`;
+                                    group.appendChild(note);
+                                }
+                                if (!line.started) check(group, false, `خط ${lineNames[index]}: زمان شروع باید پیش از کندل قبلی باشد`);
+                                if (!line.available) check(group, false, `خط ${lineNames[index]}: به علت شکست خط دوم حذف شده است`);
+                            });
+                            check(group, combination.slope_order, 'ترتیب افزایش شیب خطوط اول تا سوم');
+                            check(group, combination.start_order, 'ترتیب شروع خطوط اول، دوم و سوم');
+                            check(group, combination.price_order, 'ترتیب موقعیت خطوط در کندل قبلی');
+                            check(group, combination.second_intersection, 'تقاطع امتداد خط دوم در بخش ۱۰٪ تا ۹۰٪ خط اول');
+                            check(group, combination.third_intersection, 'تقاطع امتداد خط سوم در بخش ۱۰٪ تا ۹۰٪ خط دوم');
+                            panel.appendChild(group);
+                        });
+                        if (data.truncated) {
+                            const notice = document.createElement('p');
+                            notice.textContent = 'برای جلوگیری از طولانی شدن، فقط ۴۰ ترکیب اول نمایش داده شده‌اند.';
+                            panel.appendChild(notice);
+                        }
+                    });
+                    qualitySection.appendChild(panel);
+                }
+                if (qualitySection.childElementCount) list.appendChild(qualitySection);
+                (strategy.zones || []).forEach(zone => {
+                    if (!zone.score) return;
+                    const detail = document.createElement('p');
+                    const state = zone.stopped ? 'منقضی: برخورد به حد ضرر' : (zone.expired ? 'منقضی: امتیاز صفر' : (zone.direction ? labels[zone.direction] : `${labels[zone.preview_direction] || ''}؛ پیش از ورود کندل`));
+                    detail.append(`${state} - امتیاز: `); addNumber(detail, zone.score);
+                    if (zone.stop_loss !== null) { detail.append(' - حد ضرر: '); addNumber(detail, formatPrice(zone.stop_loss)); }
+                    if (zone.take_profit !== null) { detail.append(' - حد سود: '); addNumber(detail, formatPrice(zone.take_profit)); }
+                    if (zone.overlap_bonus) { detail.append(' - ضریب هم‌پوشانی: '); addNumber(detail, Number((zone.overlap_bonus * 100).toFixed(2))); detail.append('٪'); }
+                    list.appendChild(detail);
+                    if (zone.entries?.length && !zone.expired) {
+                        const entries = document.createElement('p');
+                        entries.append('پله‌های ورود: ');
+                        addEntries(entries, zone.entries, true);
+                        list.appendChild(entries);
+                    }
+                });
+            });
+        } catch (_) {
+            if (id !== analysisRequestId) return;
+            analysisFailed = true;
+            analysisZones.clear();
+            analysisCandleTime = null;
+            renderShapes(shapes);
+            document.getElementById('ttl-result-side').textContent = '—';
+            document.getElementById('ttl-result-side').dataset.side = '';
+            document.getElementById('ttl-compact-levels').textContent = 'تحلیل در دسترس نیست';
+            note.textContent = 'دریافت نتیجه تحلیل ممکن نشد.';
+            list.textContent = '';
+        }
+    }
 
     function timeframeDuration() {
         const match = /^(\d+)([mhdw])$/.exec(timeframe);
@@ -229,13 +674,26 @@
         hoverAnchor = null;
         selectedShapeId = null;
         drawButton.classList.toggle('active', tool === 'trendline');
+        dashedLineButton.classList.toggle('active', tool === 'dashed_line');
         zoneButton.classList.toggle('active', tool === 'trade_zone');
         drawButton.setAttribute('aria-pressed', tool === 'trendline' ? 'true' : 'false');
+        dashedLineButton.setAttribute('aria-pressed', tool === 'dashed_line' ? 'true' : 'false');
         zoneButton.setAttribute('aria-pressed', tool === 'trade_zone' ? 'true' : 'false');
         syncCanvasInput();
-        status.textContent = tool ? 'دو نقطه روی نمودار انتخاب کنید.' : '';
+        status.textContent = tool && tool !== 'dashed_line' ? 'دو نقطه روی نمودار انتخاب کنید.' : '';
         drawShapes();
     }
+
+    wrapper.addEventListener('contextmenu', event => {
+        if (!activeTool) return;
+        event.preventDefault();
+        setActiveTool(null);
+    }, true);
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !activeTool || document.querySelector('dialog[open]')) return;
+        event.preventDefault();
+        setActiveTool(null);
+    });
 
     function syncCanvasInput() {
         const editingShape = !activeTool && selectedShapeId !== null;
@@ -292,7 +750,9 @@
     function shapeGeometry(shape) {
         if (!candleTimes.length) return null;
         const anchors = orderedAnchors(shape);
-        const { startTime, startPrice, endTime, endPrice } = anchors;
+        const { startTime, startPrice } = anchors;
+        const endTime = shape.shape_type === 'trade_zone' && shape.auto_extend ? Math.max(anchors.endTime, candleTimes[candleTimes.length - 1]) : shape.shape_type === 'trendline' ? Math.max(anchors.endTime, Number(trendLineExtensions[shape.id] || 0)) : anchors.endTime;
+        const endPrice = shape.shape_type === 'trendline' ? priceOnTrendLine(anchors, endTime) : anchors.endPrice;
         if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return null;
         if (startTime >= endTime) return null;
         const start = pointAt(startTime, startPrice);
@@ -300,9 +760,94 @@
         return start && end ? { start, end } : null;
     }
 
+    function renderBreakControls() {
+        const layer = document.getElementById('ttl-break-controls-layer');
+        layer.replaceChildren();
+        const eligible = new Map(trendLineZones.filter(zone => zone.third_break_crossed).map(zone => [Number(zone.third_line_id), zone]));
+        shapes.filter(shape => shape.third_break_confirmed != null).forEach(shape => {
+            if (!eligible.has(Number(shape.id))) eligible.set(Number(shape.id), {third_break_confirmed: shape.third_break_confirmed});
+        });
+        eligible.forEach((zone, id) => {
+            const shape = shapes.find(item => Number(item.id) === id);
+            const geometry = shape && shapeGeometry(shape);
+            if (!geometry || geometry.start.x === geometry.end.x) return;
+            const plotWidth = chart.timeScale().width();
+            const left = Math.max(0, Math.min(geometry.start.x, geometry.end.x));
+            const right = Math.min(plotWidth, Math.max(geometry.start.x, geometry.end.x));
+            if (left > right) return;
+            const currentX = coordinateForTime(analysisCandleTime ?? candleTimes[candleTimes.length - 1]);
+            const x = Math.max(left, Math.min(right, Number.isFinite(currentX) ? currentX : right));
+            const y = geometry.start.y + (geometry.end.y - geometry.start.y) * (x - geometry.start.x) / (geometry.end.x - geometry.start.x);
+            if (y < 0 || y > el.clientHeight - chart.timeScale().height()) return;
+            const controls = document.createElement('div');
+            controls.className = 'ttl-break-controls';
+            controls.style.left = `${x}px`;
+            controls.style.top = `${y}px`;
+            controls.addEventListener('pointerdown', event => event.stopPropagation());
+            [true, false].forEach(confirmed => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = confirmed ? '✓' : '✕';
+                button.title = confirmed ? 'تأیید شکست ترند لاین سوم' : 'رد شکست ترند لاین سوم';
+                button.setAttribute('aria-label', button.title);
+                button.setAttribute('aria-pressed', String(zone.third_break_confirmed === confirmed));
+                if (zone.third_break_confirmed === confirmed) button.className = confirmed ? 'is-yes' : 'is-no';
+                button.disabled = breakConfirmationPending.has(id);
+                button.addEventListener('click', async event => {
+                    event.stopPropagation();
+                    if (zone.third_break_confirmed === confirmed || breakConfirmationPending.has(id)) return;
+                    breakConfirmationPending.add(id);
+                    renderBreakControls();
+                    try {
+                        const url = @json(route('chart.lines.confirm-break', ['trendLine' => '__ID__']));
+                        const response = await fetch(url.replace('__ID__', encodeURIComponent(String(id))), {
+                            method: 'POST',
+                            headers: {'Accept':'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN': @json(csrf_token())},
+                            body: JSON.stringify({strategy: strategyField.value, timeframe, confirmed})
+                        });
+                        if (!response.ok) throw new Error('confirmation failed');
+                        shape.third_break_confirmed = confirmed;
+                        zone.third_break_confirmed = confirmed;
+                        await refreshAnalysis();
+                    } catch (error) {
+                        status.textContent = 'ثبت وضعیت شکست ترند لاین انجام نشد.';
+                    } finally {
+                        breakConfirmationPending.delete(id);
+                        renderBreakControls();
+                    }
+                });
+                controls.appendChild(button);
+            });
+            layer.appendChild(controls);
+        });
+        analysisZones.forEach(zone => {
+            if (zone.entry_mode !== 'manual' || zone.expired || zone.entries.length >= 2) return;
+            const shape = shapes.find(item => Number(item.id) === Number(zone.id));
+            const geometry = shape && shapeGeometry(shape);
+            if (!geometry) return;
+            const x = Math.max(0, Math.min(chart.timeScale().width(), (geometry.start.x + geometry.end.x) / 2));
+            const y = (geometry.start.y + geometry.end.y) / 2;
+            if (y < 0 || y > el.clientHeight - chart.timeScale().height()) return;
+            const controls = document.createElement('div');
+            controls.className = 'ttl-break-controls';
+            controls.style.left = `${x}px`; controls.style.top = `${y}px`;
+            const button = document.createElement('button');
+            button.style.width = 'auto'; button.style.padding = '0 8px';
+            button.textContent = zone.entries.length ? 'تأیید ورود دوم ۵۰٪' : 'تعیین ورود ۵۰٪';
+            button.addEventListener('pointerdown', event => event.stopPropagation());
+            button.addEventListener('click', event => {
+                event.stopPropagation();
+                manualEntryZoneId = Number(zone.id);
+                setActiveTool(null);
+                status.textContent = 'نقطه ورود را داخل محدوده انتخاب کنید.';
+            });
+            controls.appendChild(button); layer.appendChild(controls);
+        });
+    }
+
     function pointFor(shape, end) {
         const anchor = end
-            ? { time: Number(shape.end_time), price: Number(shape.end_price) }
+            ? { time: shape.shape_type === 'trade_zone' && shape.auto_extend && candleTimes.length ? Math.max(Number(shape.end_time), candleTimes[candleTimes.length - 1]) : Number(shape.end_time), price: Number(shape.end_price) }
             : { time: Number(shape.start_time), price: Number(shape.start_price) };
         if (!Number.isFinite(anchor.time) || !Number.isFinite(anchor.price)) return null;
         return pointAt(anchor.time, anchor.price);
@@ -324,11 +869,115 @@
         ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
     }
 
+    function zoneColor(zone) {
+        if (zone?.expired) return '#cbd5e1';
+        if ((zone?.direction || zone?.preview_direction) === 'buy') return '#22c55e';
+        if ((zone?.direction || zone?.preview_direction) === 'sell') return '#ef4444';
+        return '#94a3b8';
+    }
+
+    function levelHandles(shape, geometry) {
+        const zone = analysisZones.get(Number(shape.id));
+        const direction = zone?.direction || zone?.preview_direction;
+        if (!usesGoldenZones() || !direction || zone?.expired) return [];
+        const lower = Math.min(Number(shape.start_price), Number(shape.end_price));
+        const upper = Math.max(Number(shape.start_price), Number(shape.end_price));
+        const x = (geometry.start.x + geometry.end.x) / 2;
+        return [
+            {key:'stop_loss_price', label:'SL', color:'#f87171', price:shape.stop_loss_price ?? zone?.stop_loss ?? (direction === 'buy' ? Math.max(0.00000001, lower - (upper - lower)) : upper + (upper - lower))},
+            {key:'take_profit_price', label:'TP', color:'#38bdf8', price:shape.take_profit_price ?? zone?.take_profit ?? (direction === 'buy' ? upper + (upper - lower) : Math.max(0.00000001, lower - (upper - lower)))}
+        ].map(level => ({...level, x, y:series.priceToCoordinate(Number(level.price))})).filter(level => level.y !== null);
+    }
+
     function drawShapes() {
         if (!ctx) return;
+        renderBreakControls();
+        if (simulationPoint && !simulationDrag) {
+            const x = coordinateForTime(simulationPoint.time), y = series.priceToCoordinate(simulationPoint.price);
+            simulationMarker.hidden = !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > chart.timeScale().width() || y < 0 || y > el.clientHeight - chart.timeScale().height();
+            if (!simulationMarker.hidden) { simulationMarker.style.left = `${x}px`; simulationMarker.style.top = `${y}px`; }
+        }
+        linesList.querySelectorAll('.ttl-line-item').forEach(item => item.classList.toggle('is-selected', selectedShapeId !== null && Number(item.dataset.shapeId) === Number(selectedShapeId)));
         const ratio = window.devicePixelRatio || 1;
+        const plotWidth = chart.timeScale().width();
+        const priceWidth = Math.max(0, el.clientWidth - plotWidth);
+        const timeHeight = chart.timeScale().height();
+        canvas.style.clipPath = `inset(0 ${priceWidth}px ${timeHeight}px 0)`;
+        document.querySelector('.ttl-page').style.setProperty('--ttl-price-width', `${priceWidth}px`);
+        document.querySelector('.ttl-page').style.setProperty('--ttl-time-height', `${timeHeight}px`);
+        updateCountdown();
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+        function trendLineZonePath(zone) {
+            const start = Number(zone.start_time), end = Number(zone.end_time);
+            const points = [pointAt(start, zone.upper_start), pointAt(end, zone.upper_end), pointAt(end, zone.lower_end), pointAt(start, zone.lower_start)];
+            if (points.some(point => !point)) return false;
+            ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+            points.slice(1).forEach(point => ctx.lineTo(point.x, point.y));
+            ctx.closePath();
+            return true;
+        }
+        trendLineZones.forEach(zone => {
+            if (!trendLineZonePath(zone)) return;
+            ctx.fillStyle = zone.expired ? 'rgba(203, 213, 225, 0.12)' : zone.direction === 'buy' ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.22)'; ctx.fill();
+            if (zone.expired) {
+                ctx.save();
+                ctx.clip();
+                ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
+                ctx.lineWidth = 1;
+                const height = el.clientHeight - timeHeight;
+                for (let offset = -height; offset < plotWidth; offset += 12) {
+                    ctx.beginPath(); ctx.moveTo(offset, height); ctx.lineTo(offset + height, 0); ctx.stroke();
+                }
+                ctx.restore();
+            }
+        });
+        analysisZones.forEach(zone => {
+            if (zone.entry_mode !== 'manual' || zone.expired) return;
+            const shape = shapes.find(item => Number(item.id) === Number(zone.id));
+            const geometry = shape && shapeGeometry(shape);
+            if (!geometry) return;
+            zone.entries.forEach((entry, index) => {
+                const y = series.priceToCoordinate(entry.price);
+                if (!Number.isFinite(y)) return;
+                ctx.beginPath(); ctx.moveTo(geometry.start.x, y); ctx.lineTo(geometry.end.x, y);
+                ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+                ctx.fillStyle = '#fbbf24'; ctx.font = '12px sans-serif';
+                ctx.fillText(`ورود ${index + 1} - ۵۰٪`, Math.max(0, geometry.start.x + 5), y - 4);
+            });
+        });
+        const smallerTrendZone = trendLineZones.find(zone => zone.overlap_bonus > 0);
+        const otherTrendZone = smallerTrendZone && trendLineZones.find(zone => zone.direction !== smallerTrendZone.direction);
+        if (smallerTrendZone && otherTrendZone) {
+            ctx.save();
+            if (trendLineZonePath(otherTrendZone)) {
+                ctx.clip();
+                if (trendLineZonePath(smallerTrendZone)) {
+                    ctx.fillStyle = smallerTrendZone.direction === 'buy' ? 'rgba(34, 197, 94, 0.45)' : 'rgba(239, 68, 68, 0.45)';
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        analysisZones.forEach(zone => {
+            const bounds = lockedZoneBounds(zone);
+            if (!bounds) return;
+            const left = coordinateForTime(bounds.start), right = coordinateForTime(bounds.end);
+            const top = series.priceToCoordinate(bounds.high), bottom = series.priceToCoordinate(bounds.low);
+            if (![left, right, top, bottom].every(Number.isFinite)) return;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
+            ctx.fillStyle = 'rgba(203, 213, 225, .06)'; ctx.fillRect(left, top, right - left, bottom - top);
+            ctx.strokeStyle = 'rgba(203, 213, 225, .32)'; ctx.lineWidth = 1;
+            const visibleLeft = Math.max(0, left), visibleRight = Math.min(plotWidth, right);
+            const visibleTop = Math.max(0, top), visibleBottom = Math.min(el.clientHeight - timeHeight, bottom);
+            for (let offset = visibleLeft - (visibleBottom - visibleTop); offset < visibleRight; offset += 10) {
+                ctx.beginPath(); ctx.moveTo(offset, visibleBottom); ctx.lineTo(offset + visibleBottom - visibleTop, visibleTop); ctx.stroke();
+            }
+            ctx.restore();
+        });
 
         shapes.forEach((shape, index) => {
             const geometry = shapeGeometry(shape);
@@ -338,26 +987,72 @@
             if (shape.shape_type === 'trade_zone') {
                 const left = Math.min(start.x, end.x), top = Math.min(start.y, end.y);
                 const width = Math.abs(end.x - start.x), height = Math.abs(end.y - start.y);
-                ctx.fillStyle = shape.id === selectedShapeId ? 'rgba(34, 197, 94, 0.20)' : 'rgba(34, 197, 94, 0.12)';
-                ctx.strokeStyle = '#22c55e'; ctx.lineWidth = shape.id === selectedShapeId ? 3 : 2.5;
-                ctx.fillRect(left, top, width, height); ctx.strokeRect(left, top, width, height);
+                const zone = analysisZones.get(Number(shape.id));
+                const zoneStroke = zoneColor(zone);
+                const fill = zone?.expired ? '203, 213, 225' : (zone?.direction || zone?.preview_direction) === 'buy' ? '34, 197, 94' : (zone?.direction || zone?.preview_direction) === 'sell' ? '239, 68, 68' : '148, 163, 184';
+                ctx.fillStyle = `rgba(${fill}, ${shape.id === selectedShapeId ? 0.22 : 0.14})`;
+                ctx.strokeStyle = zoneStroke; ctx.lineWidth = shape.id === selectedShapeId ? 3 : 2.5;
+                ctx.fillRect(left, top, width, height);
+                if (shape.id === selectedShapeId) ctx.strokeRect(left, top, width, height);
                 if (shape.id === selectedShapeId) {
                     const firstAnchor = pointFor(shape, false), secondAnchor = pointFor(shape, true);
                     if (firstAnchor && secondAnchor) {
-                        drawAnchor(firstAnchor, '#22c55e', 5); drawAnchor(secondAnchor, '#22c55e', 5);
-                        drawAnchor({ x: firstAnchor.x, y: secondAnchor.y }, '#22c55e', 5);
-                        drawAnchor({ x: secondAnchor.x, y: firstAnchor.y }, '#22c55e', 5);
+                        drawAnchor(firstAnchor, zoneStroke, 5); drawAnchor(secondAnchor, zoneStroke, 5);
+                        drawAnchor({ x: firstAnchor.x, y: secondAnchor.y }, zoneStroke, 5);
+                        drawAnchor({ x: secondAnchor.x, y: firstAnchor.y }, zoneStroke, 5);
+                        drawAnchor({ x: (firstAnchor.x + secondAnchor.x) / 2, y: firstAnchor.y }, zoneStroke, 5);
+                        drawAnchor({ x: (firstAnchor.x + secondAnchor.x) / 2, y: secondAnchor.y }, zoneStroke, 5);
+                        drawAnchor({ x: firstAnchor.x, y: (firstAnchor.y + secondAnchor.y) / 2 }, zoneStroke, 5);
+                        drawAnchor({ x: secondAnchor.x, y: (firstAnchor.y + secondAnchor.y) / 2 }, zoneStroke, 5);
                     }
                 }
+                levelHandles(shape, geometry).forEach(level => {
+                    ctx.beginPath(); ctx.moveTo(left, level.y); ctx.lineTo(left + width, level.y);
+                    ctx.setLineDash([6, 4]); ctx.strokeStyle = level.color; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+                    if (shape.id === selectedShapeId) {
+                        drawAnchor(level, level.color, 6);
+                        ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = level.color;
+                        ctx.fillText(level.label, level.x + 9, level.y - 4);
+                    }
+                });
             } else {
                 ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y);
-                ctx.strokeStyle = color; ctx.lineWidth = shape.id === selectedShapeId ? 4 : 3; ctx.stroke();
+                ctx.strokeStyle = color; ctx.lineWidth = shape.id === selectedShapeId ? 4 : 3;
+                if (shape.shape_type === 'dashed_line') ctx.setLineDash([8, 6]);
+                ctx.stroke(); ctx.setLineDash([]);
                 if (shape.id === selectedShapeId) {
                     const firstAnchor = pointFor(shape, false), secondAnchor = pointFor(shape, true);
                     if (firstAnchor) drawAnchor(firstAnchor, color, 6);
                     if (secondAnchor) drawAnchor(secondAnchor, color, 6);
                 }
             }
+        });
+
+        const activeZones = shapes.filter(shape => {
+            const zone = analysisZones.get(Number(shape.id));
+            return shape.shape_type === 'trade_zone' && zone?.direction && zone.levels_ready && !zone.expired;
+        });
+        activeZones.forEach((shape, index) => {
+            const first = shapeGeometry(shape), firstZone = analysisZones.get(Number(shape.id));
+            if (!first) return;
+            activeZones.slice(index + 1).forEach(other => {
+                const second = shapeGeometry(other), secondZone = analysisZones.get(Number(other.id));
+                if (!second) return;
+                const left = Math.max(Math.min(first.start.x, first.end.x), Math.min(second.start.x, second.end.x));
+                const right = Math.min(Math.max(first.start.x, first.end.x), Math.max(second.start.x, second.end.x));
+                const top = Math.max(Math.min(first.start.y, first.end.y), Math.min(second.start.y, second.end.y));
+                const bottom = Math.min(Math.max(first.start.y, first.end.y), Math.max(second.start.y, second.end.y));
+                if (right <= left || bottom <= top) return;
+                if (firstZone.direction === secondZone.direction) {
+                    ctx.fillStyle = firstZone.direction === 'buy' ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
+                } else {
+                    const firstHeight = Math.abs(Number(shape.start_price) - Number(shape.end_price));
+                    const secondHeight = Math.abs(Number(other.start_price) - Number(other.end_price));
+                    const direction = firstHeight <= secondHeight ? firstZone.direction : secondZone.direction;
+                    ctx.fillStyle = direction === 'buy' ? 'rgba(134, 239, 172, 0.55)' : 'rgba(252, 165, 165, 0.55)';
+                }
+                ctx.fillRect(left, top, right - left, bottom - top);
+            });
         });
 
         if (pendingAnchor && hoverAnchor) {
@@ -388,66 +1083,130 @@
         if (!shapes.some(shape => Number(shape.id) === Number(selectedShapeId))) selectedShapeId = null;
         linesList.replaceChildren();
         shapes.forEach((shape, index) => {
-            const color = shape.shape_type === 'trade_zone' ? '#22c55e' : lineColors[index % lineColors.length];
+            const zone = shape.shape_type === 'trade_zone' ? analysisZones.get(Number(shape.id)) : null;
+            const color = shape.shape_type === 'trade_zone' ? zoneColor(analysisZones.get(Number(shape.id))) : lineColors[index % lineColors.length];
             const item = document.createElement('div'); item.className = 'ttl-line-item';
+            item.dataset.shapeId = shape.id;
             const mark = document.createElement('span'); mark.className = 'ttl-line-color'; mark.style.backgroundColor = color;
-            const label = document.createElement('span'); label.textContent = (shape.shape_type === 'trade_zone' ? 'محدودهٔ معامله ' : 'ترندلاین ') + (index + 1);
+            if (shape.shape_type === 'trade_zone') mark.dataset.zoneId = shape.id;
+            if (shapeSaves.has(Number(shape.id)) || (usesGoldenZones() && shape.shape_type === 'trade_zone' && !zone && !analysisFailed)) {
+                mark.className = 'ttl-spinner';
+                mark.style.backgroundColor = 'transparent';
+                mark.title = shapeSaves.has(Number(shape.id)) ? 'در حال ذخیره تغییرات' : 'در انتظار تحلیل محدوده';
+            }
+            if (usesGoldenZones() && shape.shape_type === 'trade_zone' && !zone && analysisFailed) mark.title = 'تحلیل محدوده در دسترس نیست';
+            const label = document.createElement('span'); label.textContent = (shape.shape_type === 'trade_zone' ? 'محدودهٔ معامله ' : shape.shape_type === 'dashed_line' ? 'خط‌چین ' : 'ترندلاین ') + (index + 1);
             const select = document.createElement('button'); select.type = 'button'; select.className = 'ttl-line-select';
             select.append(mark, label);
             item.addEventListener('click', () => {
+                if (usesGoldenZones() && shape.shape_type === 'trade_zone' && (!zone || zone.expired)) return;
                 setActiveTool(null);
                 selectedShapeId = Number(shape.id);
+                if (usesGoldenZones() && shape.shape_type === 'trade_zone') status.textContent = 'دستگیره‌های SL و TP را برای تعیین سطح بکشید.';
                 syncCanvasInput(); drawShapes();
             });
             const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'ttl-line-remove';
-            remove.setAttribute('aria-label', 'حذف ' + label.textContent); remove.title = 'حذف ' + label.textContent;
+            if (usesGoldenZones() && shape.shape_type === 'trade_zone' && (!zone || (zone.expired && (analysisCandleTime === null || analysisCandleTime < zone.deletable_at)))) {
+                remove.disabled = true;
+                remove.title = 'حذف محدوده پس از گذشت عرض زمانی آن از زمان انقضا ممکن است';
+            }
+            remove.setAttribute('aria-label', 'حذف ' + label.textContent); if (!remove.disabled) remove.title = 'حذف ' + label.textContent;
             remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
+            if (shapeDeletes.has(Number(shape.id))) {
+                remove.disabled = true;
+                remove.innerHTML = '<span class="ttl-spinner" role="status" aria-label="در حال حذف"></span>';
+            }
             remove.addEventListener('click', async function (event) {
                 event.stopPropagation();
+                const strategy = strategyField.value, symbol = marketField.value, id = Number(shape.id);
+                if (shapeDeletes.has(id)) return;
+                shapeDeletes.add(id);
+                const pending = shapeSaves.get(id);
+                if (pending) { clearTimeout(pending.timer); pending.cancelled = true; }
+                linesRequestId++;
+                renderShapes(shapes);
                 try {
-                    const response = await fetch(deleteUrlTemplate.replace('__ID__', encodeURIComponent(String(shape.id))), {
+                    if (pending?.running) await pending.running;
+                    const response = await fetch(deleteUrlTemplate.replace('__ID__', encodeURIComponent(String(shape.id))) + '?' + new URLSearchParams({timeframe, strategy}), {
                         method: 'DELETE', headers: { 'Accept':'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) }
                     });
                     if (!response.ok) throw new Error('delete failed');
+                    shapeSaves.delete(id);
+                    if (strategy !== strategyField.value || symbol !== marketField.value) return;
                     renderShapes(shapes.filter(item => Number(item.id) !== Number(shape.id)));
-                } catch (_) { await loadTrendLines(true); }
+                    if (shape.shape_type !== 'dashed_line') refreshAnalysis();
+                } catch (_) {
+                    shapeSaves.delete(id);
+                    if (strategy === strategyField.value && symbol === marketField.value) {
+                        status.textContent = 'حذف شکل انجام نشد.';
+                        await loadTrendLines(true);
+                    }
+                } finally {
+                    shapeDeletes.delete(id);
+                    if (strategy === strategyField.value && symbol === marketField.value) renderShapes(shapes);
+                }
             });
-            item.append(select, remove); linesList.appendChild(item);
+            item.append(select);
+            if (shape.shape_type === 'trade_zone') {
+                const extend = document.createElement('button');
+                extend.type = 'button'; extend.className = 'ttl-line-select';
+                extend.disabled = usesGoldenZones() && (!zone || zone.expired);
+                extend.textContent = shape.auto_extend ? 'پایان خودکار' : 'پایان دستی';
+                extend.title = 'تغییر حالت پایان محدوده';
+                extend.addEventListener('click', event => {
+                    event.stopPropagation();
+                    if (shapeDeletes.has(Number(shape.id))) return;
+                    if (shape.auto_extend && candleTimes.length) shape.end_time = Math.max(Number(shape.end_time), candleTimes[candleTimes.length - 1]);
+                    shape.auto_extend = !shape.auto_extend;
+                    scheduleShapeSave(shape);
+                });
+                item.appendChild(extend);
+            }
+            item.append(remove); linesList.appendChild(item);
         });
         syncCanvasInput(); drawShapes();
     }
 
     async function loadTrendLines(silent = false) {
-        const symbol = marketField.value;
+        const id = ++linesRequestId, symbol = marketField.value, strategy = strategyField.value;
         if (!symbol) return;
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.lines.index')) + '?symbol=' + encodeURIComponent(symbol), { headers:{Accept:'application/json'}, cache:'no-store' });
+            const response = await fetch(@json(route('chart.lines.index')) + '?' + new URLSearchParams({symbol, strategy}), { headers:{Accept:'application/json'}, cache:'no-store' });
             if (!response.ok) throw new Error('load failed');
             const result = await response.json();
             if (!result.success) throw new Error('load failed');
-            if (marketField.value !== symbol) return;
-            renderShapes(Array.isArray(result.lines) ? result.lines : []);
+            if (id !== linesRequestId || marketField.value !== symbol || strategyField.value !== strategy) return;
+            const localShapes = new Map(shapes.map(shape => [Number(shape.id), shape]));
+            renderShapes((Array.isArray(result.lines) ? result.lines : []).map(shape => {
+                const pending = shapeSaves.get(Number(shape.id));
+                return pending && pending.symbol === symbol && pending.strategy === strategy ? (localShapes.get(Number(shape.id)) || pending.shape) : shape;
+            }));
             linesLoaded = true;
         } catch (_) {
-            if (!silent) status.textContent = 'دریافت ترندلاین‌های ذخیره‌شده ممکن نشد.';
+            if (id === linesRequestId && !silent) status.textContent = 'دریافت ترندلاین‌های ذخیره‌شده ممکن نشد.';
         }
     }
 
     async function saveShape(first, second, shapeType) {
-        const response = await fetch(@json(route('strategies.three-trend-lines.lines.store')), {
+        const strategy = strategyField.value, symbol = marketField.value;
+        const response = await fetch(@json(route('chart.lines.store')), {
             method: 'POST',
             headers: { 'Accept':'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
             body: JSON.stringify({
-                symbol: marketField.value,
+                symbol,
+                strategy,
+                timeframe,
                 shape_type: shapeType,
                 start_time: first.time, start_price: first.price,
                 end_time: second.time, end_price: second.price
             })
         });
-        if (!response.ok) throw new Error('save failed');
+        if (!response.ok) throw new Error(response.status === 409 ? 'در محدوده هاشورخورده امکان رسم محدوده معامله وجود ندارد.' : 'ذخیرهٔ رسم انجام نشد.');
         const result = await response.json();
+        if (strategy !== strategyField.value || symbol !== marketField.value) return;
         selectedShapeId = Number(result.id);
         await loadTrendLines();
+        if (shapeType !== 'dashed_line') refreshAnalysis();
     }
 
     function valueAtPointer(event) {
@@ -486,6 +1245,7 @@
     function shapeAt(point) {
         for (let index = shapes.length - 1; index >= 0; index--) {
             const shape = shapes[index];
+            if (usesGoldenZones() && shape.shape_type === 'trade_zone' && (!analysisZones.has(Number(shape.id)) || analysisZones.get(Number(shape.id)).expired)) continue;
             if (pointInsideShape(shape, point)) return shape;
         }
         return null;
@@ -532,7 +1292,7 @@
         if (!pendingAnchor) {
             pendingAnchor = { time: point.time, price: point.price };
             hoverAnchor = pendingAnchor;
-            status.textContent = 'نقطهٔ اول ثبت شد؛ نقطهٔ دوم را انتخاب کنید.';
+            if (activeTool !== 'dashed_line') status.textContent = 'نقطهٔ اول ثبت شد؛ نقطهٔ دوم را انتخاب کنید.';
             drawShapes();
             return;
         }
@@ -543,25 +1303,101 @@
         }
 
         const first = pendingAnchor, shapeType = activeTool;
+        if (usesGoldenZones() && shapeType === 'trade_zone' && overlapsLockedZone(first, point)) {
+            status.textContent = 'در محدوده هاشورخورده امکان رسم محدوده معامله وجود ندارد.';
+            return;
+        }
         setActiveTool(null);
-        status.textContent = 'در حال ذخیرهٔ رسم…';
+        if (shapeType !== 'dashed_line') status.textContent = 'در حال ذخیرهٔ رسم…';
+        const drawingLoading = document.getElementById('ttl-drawing-loading');
+        const firstX = chart.timeScale().timeToCoordinate(first.time);
+        const firstY = series.priceToCoordinate(first.price);
+        if (firstX !== null && firstY !== null) {
+            drawingLoading.style.left = `${(firstX + point.x) / 2}px`;
+            drawingLoading.style.top = `${(firstY + point.y) / 2}px`;
+        }
+        if (shapeType !== 'dashed_line') drawingLoading.hidden = false;
         saveShape(first, { time: point.time, price: point.price }, shapeType)
             .then(() => { status.textContent = ''; })
-            .catch(() => { status.textContent = 'ذخیرهٔ رسم انجام نشد.'; });
+            .catch(error => { status.textContent = error.message; })
+            .finally(() => { if (shapeType !== 'dashed_line') drawingLoading.hidden = true; });
     }
 
-    async function persistShape(shape) {
+    function lockedZoneBounds(zone) {
+        if (!zone.expired || !zone.direction || (analysisCandleTime !== null && analysisCandleTime >= zone.deletable_at)) return null;
+        const height = zone.upper - zone.lower;
+        const zero = zone.take_profit ?? (zone.direction === 'buy' ? zone.upper + height : zone.lower - height);
+        const stop = zone.stop_loss ?? (zone.direction === 'buy' ? Math.max(0.00000001, zone.lower - height) : zone.upper + height);
+        return {start: zone.start_time, end: zone.deletable_at, low: Math.min(stop, zero), high: Math.max(stop, zero)};
+    }
+
+    function overlapsLockedZone(first, second) {
+        const start = Math.min(first.time, second.time), low = Math.min(first.price, second.price), high = Math.max(first.price, second.price);
+        return Array.from(analysisZones.values()).some(zone => {
+            const bounds = lockedZoneBounds(zone);
+            return bounds && start < bounds.end && high > bounds.low && low < bounds.high;
+        });
+    }
+
+    async function persistShape(shape, context) {
         const response = await fetch(updateUrlTemplate.replace('__ID__', encodeURIComponent(String(shape.id))), {
             method: 'PUT',
             headers: { 'Accept':'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
             body: JSON.stringify({
                 shape_type: shape.shape_type,
+                timeframe: context.timeframe,
+                strategy: context.strategy,
+                auto_extend: !!shape.auto_extend,
+                stop_loss_price: shape.stop_loss_price ?? null,
+                take_profit_price: shape.take_profit_price ?? null,
                 start_time: shape.start_time, start_price: shape.start_price,
                 end_time: shape.end_time, end_price: shape.end_price
             })
         });
         if (!response.ok) throw new Error('update failed');
+    }
+
+    function scheduleShapeSave(shape) {
+        const id = Number(shape.id);
+        if (shapeDeletes.has(id)) return;
+        let pending = shapeSaves.get(id);
+        if (!pending) {
+            pending = {symbol: marketField.value, strategy: strategyField.value, running: null, cancelled: false};
+            shapeSaves.set(id, pending);
+        }
+        pending.shape = {...shape};
+        pending.timeframe = timeframe;
+        pending.version = (pending.version || 0) + 1;
+        pending.due = false;
+        clearTimeout(pending.timer);
+        pending.timer = setTimeout(() => flushShapeSave(id, pending), 3000);
+        linesRequestId++;
+        renderShapes(shapes);
+    }
+
+    async function flushShapeSave(id, pending) {
+        pending.timer = null;
+        if (pending.cancelled) return;
+        if (dragState?.id === id) {
+            pending.timer = setTimeout(() => flushShapeSave(id, pending), 3000);
+            return;
+        }
+        if (pending.running) { pending.due = true; return; }
+        const version = pending.version, shape = {...pending.shape};
+        pending.running = persistShape(shape, pending);
+        let failed = false;
+        try { await pending.running; } catch (_) { failed = true; }
+        pending.running = null;
+        if (pending.cancelled) return;
+        if (pending.version !== version || dragState?.id === id) {
+            if (pending.due && !pending.timer) flushShapeSave(id, pending);
+            return;
+        }
+        shapeSaves.delete(id);
+        if (pending.strategy !== strategyField.value || pending.symbol !== marketField.value) return;
+        if (failed) status.textContent = 'ذخیره تغییرات شکل انجام نشد.';
         await loadTrendLines(true);
+        if (!failed && shape.shape_type !== 'dashed_line') refreshAnalysis();
     }
 
     function handleCanvasPointerDown(event) {
@@ -570,23 +1406,35 @@
 
         const shape = shapes.find(item => Number(item.id) === Number(selectedShapeId));
         if (!shape) return;
+        if (shapeDeletes.has(Number(shape.id))) return;
+        if (usesGoldenZones() && shape.shape_type === 'trade_zone' && (!analysisZones.has(Number(shape.id)) || analysisZones.get(Number(shape.id)).expired)) return;
         const start = pointFor(shape, false), end = pointFor(shape, true);
         if (!start || !end) return;
         let mode = null;
-        if (distance(point, start) <= 12) mode = 'start';
+        const geometry = shapeGeometry(shape);
+        const level = shape.shape_type === 'trade_zone' && geometry ? levelHandles(shape, geometry).find(item => lineDistance(point, {x: geometry.start.x, y: item.y}, {x: geometry.end.x, y: item.y}) <= 8) : null;
+        if (level) mode = level.key;
+        else if (distance(point, start) <= 12) mode = 'start';
         else if (distance(point, end) <= 12) mode = 'end';
         else if (shape.shape_type === 'trade_zone' && distance(point, { x: start.x, y: end.y }) <= 12) mode = 'start-time-end-price';
         else if (shape.shape_type === 'trade_zone' && distance(point, { x: end.x, y: start.y }) <= 12) mode = 'end-time-start-price';
+        else if (shape.shape_type === 'trade_zone' && distance(point, { x: (start.x + end.x) / 2, y: start.y }) <= 12) mode = 'start-price';
+        else if (shape.shape_type === 'trade_zone' && distance(point, { x: (start.x + end.x) / 2, y: end.y }) <= 12) mode = 'end-price';
+        else if (shape.shape_type === 'trade_zone' && distance(point, { x: start.x, y: (start.y + end.y) / 2 }) <= 12) mode = 'start-time';
+        else if (shape.shape_type === 'trade_zone' && distance(point, { x: end.x, y: (start.y + end.y) / 2 }) <= 12) mode = 'end-time';
         else if (pointInsideShape(shape, point)) mode = 'move';
         if (!mode) {
             selectedShapeId = null; syncCanvasInput(); drawShapes(); return;
+        }
+        if (shape.shape_type === 'trade_zone' && shape.auto_extend && candleTimes.length) {
+            shape.end_time = Math.max(Number(shape.end_time), candleTimes[candleTimes.length - 1]);
         }
         event.preventDefault();
         canvas.setPointerCapture(event.pointerId);
         dragState = {
             id: Number(shape.id), mode,
             origin: { time: point.time, price: point.price },
-            initial: { start_time: Number(shape.start_time), start_price: Number(shape.start_price), end_time: Number(shape.end_time), end_price: Number(shape.end_price) }
+            initial: { start_time: Number(shape.start_time), start_price: Number(shape.start_price), end_time: Number(shape.end_time), end_price: Number(shape.end_price), stop_loss_price: shape.stop_loss_price, take_profit_price: shape.take_profit_price, auto_extend: shape.auto_extend }
         };
     }
 
@@ -596,7 +1444,16 @@
         const shape = shapes.find(item => Number(item.id) === dragState.id);
         if (!point || !shape) return;
         const initial = dragState.initial;
-        if (dragState.mode === 'move') {
+        if (shape.shape_type === 'trade_zone' && ['end', 'end-time-start-price', 'end-time'].includes(dragState.mode)) shape.auto_extend = false;
+        if (dragState.mode === 'stop_loss_price' || dragState.mode === 'take_profit_price') {
+            const zone = analysisZones.get(Number(shape.id));
+            const direction = zone?.direction || zone?.preview_direction;
+            const lower = Math.min(Number(shape.start_price), Number(shape.end_price));
+            const upper = Math.max(Number(shape.start_price), Number(shape.end_price));
+            const above = (dragState.mode === 'take_profit_price') === (direction === 'buy');
+            const epsilon = Math.max((upper - lower) * 0.000001, 0.00000001);
+            shape[dragState.mode] = above ? Math.max(upper + epsilon, point.price) : Math.max(0.00000001, Math.min(lower - epsilon, point.price));
+        } else if (dragState.mode === 'move') {
             const deltaTime = Math.round(point.time - dragState.origin.time);
             const requestedDeltaPrice = point.price - dragState.origin.price;
             const deltaPrice = Math.max(requestedDeltaPrice, 0.00000001 - Math.min(initial.start_price, initial.end_price));
@@ -604,12 +1461,18 @@
             shape.end_time = initial.end_time + deltaTime;
             shape.start_price = initial.start_price + deltaPrice;
             shape.end_price = initial.end_price + deltaPrice;
+            if (initial.stop_loss_price != null) shape.stop_loss_price = Math.max(0.00000001, Number(initial.stop_loss_price) + deltaPrice);
+            if (initial.take_profit_price != null) shape.take_profit_price = Math.max(0.00000001, Number(initial.take_profit_price) + deltaPrice);
         } else if (dragState.mode === 'start') {
             shape.start_time = point.time; shape.start_price = Math.max(0.00000001, point.price);
         } else if (dragState.mode === 'start-time-end-price') {
             shape.start_time = point.time; shape.end_price = Math.max(0.00000001, point.price);
         } else if (dragState.mode === 'end-time-start-price') {
             shape.end_time = point.time; shape.start_price = Math.max(0.00000001, point.price);
+        } else if (dragState.mode === 'start-price' || dragState.mode === 'end-price') {
+            shape[dragState.mode === 'start-price' ? 'start_price' : 'end_price'] = Math.max(0.00000001, point.price);
+        } else if (dragState.mode === 'start-time' || dragState.mode === 'end-time') {
+            shape[dragState.mode === 'start-time' ? 'start_time' : 'end_time'] = point.time;
         } else {
             shape.end_time = point.time; shape.end_price = Math.max(0.00000001, point.price);
         }
@@ -627,10 +1490,10 @@
         if (invalidWidth || invalidHeight) {
             Object.assign(shape, state.initial);
             drawShapes();
+            if (shapeSaves.has(Number(shape.id))) scheduleShapeSave(shape);
             return;
         }
-        try { await persistShape(shape); }
-        catch (_) { await loadTrendLines(true); }
+        scheduleShapeSave(shape);
     }
 
     function drawButtons(timeframes) {
@@ -639,7 +1502,7 @@
             const button = document.createElement('button');
             button.type = 'button'; button.textContent = tf; button.classList.toggle('active', tf === timeframe);
             button.setAttribute('aria-pressed', tf === timeframe ? 'true' : 'false');
-            button.addEventListener('click', function () { if (timeframe !== tf) { timeframe = tf; setActiveTool(null); refresh(); } });
+            button.addEventListener('click', function () { if (timeframe !== tf) { clearSimulation(false); timeframe = tf; try { localStorage.setItem('chart.timeframe', tf); } catch (_) {} candleInfo.hidden = true; analysisRequestId++; analysisZones.clear(); setActiveTool(null); refresh(); } });
             timeframeBox.appendChild(button);
         });
     }
@@ -648,7 +1511,7 @@
         const symbol = marketField.value;
         if (!symbol) { empty.hidden = false; return; }
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.chart-data')) + '?' + new URLSearchParams({timeframe, symbol}), { headers:{Accept:'application/json'}, cache:'no-store' });
+            const response = await fetch(@json(route('chart.data')) + '?' + new URLSearchParams({timeframe, symbol}), { headers:{Accept:'application/json'}, cache:'no-store' });
             if (!response.ok) throw new Error('request failed');
             const result = await response.json();
             if (id !== requestId) return;
@@ -674,6 +1537,7 @@
             const timeline = chartTimeline(candles);
             candleTimes = timeline.map(candle => candle.time);
             const latest = candles[candles.length - 1];
+            const newSeries = renderedTimeframe !== seriesKey;
             const previous = new Map(renderedCandles.map(candle => [candle.time, candle]));
             const historyChanged = candles.slice(0, -1).some(candle => {
                 const old = previous.get(candle.time);
@@ -700,9 +1564,19 @@
                 if (range) chart.timeScale().setVisibleLogicalRange(range);
                 drawShapes();
             }
+            if (simulationPoint) {
+                if (simulationPriceReached(candles, simulationPoint)) clearSimulation(false);
+                else {
+                    simulationPoint.time = Math.max(simulationPoint.time, latest.time);
+                    simulationPoint.reference = {...latest};
+                }
+            }
             renderedCandles = candles;
+            drawShapes();
+            updateCountdown();
             if (!linesLoaded) await loadTrendLines();
-            if (activeTool) {
+            if (newSeries) refreshAnalysis();
+            if (activeTool && activeTool !== 'dashed_line') {
                 status.textContent = pendingAnchor
                     ? 'نقطهٔ اول ثبت شد؛ برای نقطهٔ دوم روی زمان دیگری از نمودار کلیک کنید.'
                     : 'دو نقطه روی نمودار انتخاب کنید.';
@@ -717,7 +1591,7 @@
         const seriesKey = renderedTimeframe, frame = timeframe, symbol = marketField.value;
         const params = new URLSearchParams({timeframe: frame, symbol, before: String(renderedCandles[0].time)});
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.chart-data')) + '?' + params.toString(), {headers: {Accept:'application/json'}, cache:'no-store'});
+            const response = await fetch(@json(route('chart.data')) + '?' + params.toString(), {headers: {Accept:'application/json'}, cache:'no-store'});
             if (!response.ok) throw new Error('history failed');
             const result = await response.json();
             if (renderedTimeframe !== seriesKey || timeframe !== frame) return;
@@ -738,8 +1612,94 @@
         finally { loadingHistory = false; }
     }
     drawButton.addEventListener('click', () => setActiveTool(activeTool === 'trendline' ? null : 'trendline'));
+    dashedLineButton.addEventListener('click', () => setActiveTool(activeTool === 'dashed_line' ? null : 'dashed_line'));
+    function clearSimulation(refreshResult = true) {
+        simulationPoint = null;
+        simulationDrag = null;
+        simulationTouchedZoneIds.clear();
+        simulationMarker.hidden = true;
+        simulationControl.textContent = '✥';
+        simulationControl.title = 'برای بررسی قیمت فرضی روی چارت بکشید';
+        simulationControl.setAttribute('aria-label', 'کشیدن قیمت فرضی روی چارت');
+        if (refreshResult) refreshAnalysis();
+    }
+    function simulationPriceReached(candles, point) {
+        const reference = point.reference;
+        if (!reference) return false;
+        let previousClose = reference.close;
+        for (const candle of candles) {
+            if (candle.time < reference.time) continue;
+            if (candle.time === reference.time) {
+                if ((candle.high > reference.high && point.price > reference.high && point.price <= candle.high) ||
+                    (candle.low < reference.low && point.price < reference.low && point.price >= candle.low) ||
+                    (point.price >= Math.min(previousClose, candle.close) && point.price <= Math.max(previousClose, candle.close) && previousClose !== candle.close)) return true;
+            } else if ((point.price >= candle.low && point.price <= candle.high) ||
+                (point.price >= Math.min(previousClose, candle.open) && point.price <= Math.max(previousClose, candle.open))) return true;
+            previousClose = candle.close;
+        }
+        return false;
+    }
+    function startSimulationDrag(event) {
+        if (event.button !== 0 || (event.currentTarget === simulationControl && simulationPoint)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        simulationDrag = {pointerId: event.pointerId, point: null, fromControl: event.currentTarget === simulationControl, lastPrice: simulationPoint?.price ?? null, touched: new Set(simulationTouchedZoneIds)};
+        setActiveTool(null);
+    }
+    simulationControl.addEventListener('pointerdown', startSimulationDrag);
+    simulationMarker.addEventListener('pointerdown', startSimulationDrag);
+    simulationControl.addEventListener('click', () => {
+        if (suppressSimulationClick) { suppressSimulationClick = false; return; }
+        if (simulationPoint) clearSimulation();
+        else status.textContent = 'نشانگر را بگیرید و روی چارت رها کنید.';
+    });
+    window.addEventListener('pointermove', event => {
+        if (!simulationDrag || event.pointerId !== simulationDrag.pointerId) return;
+        const bounds = el.getBoundingClientRect();
+        const latest = renderedCandles[renderedCandles.length - 1];
+        const latestX = latest ? coordinateForTime(latest.time) : null;
+        const x = Number.isFinite(latestX) ? Math.max(event.clientX - bounds.left, latestX) : NaN;
+        const point = pointFromChartCoordinates(x, event.clientY - bounds.top);
+        simulationDrag.point = point && point.price > 0 ? point : null;
+        if (simulationDrag.point && !simulationDrag.fromControl) {
+            rememberSimulatedTouches(simulationDrag.touched, simulationDrag.lastPrice, point.price);
+            simulationDrag.lastPrice = point.price;
+        }
+        simulationMarker.hidden = !simulationDrag.point;
+        if (simulationDrag.point) { simulationMarker.style.left = `${point.x}px`; simulationMarker.style.top = `${point.y}px`; }
+    });
+    window.addEventListener('pointerup', event => {
+        if (!simulationDrag || event.pointerId !== simulationDrag.pointerId) return;
+        const point = simulationDrag.point, fromControl = simulationDrag.fromControl, touched = simulationDrag.touched;
+        simulationDrag = null;
+        if (!point) { drawShapes(); return; }
+        rememberSimulatedTouches(touched, point.price, point.price);
+        simulationTouchedZoneIds = touched;
+        if (fromControl) { suppressSimulationClick = true; setTimeout(() => { suppressSimulationClick = false; }, 0); }
+        const latest = renderedCandles[renderedCandles.length - 1];
+        simulationPoint = {time: Math.max(point.time, latest.time), price: point.price, reference: {...latest}};
+        simulationControl.textContent = '✕';
+        simulationControl.title = 'حذف قیمت فرضی و بازگشت به قیمت واقعی';
+        simulationControl.setAttribute('aria-label', simulationControl.title);
+        status.textContent = 'تحلیل با قیمت فرضی انجام می‌شود.';
+        drawShapes();
+        refreshAnalysis();
+    });
+    window.addEventListener('pointercancel', () => { if (simulationDrag) { simulationDrag = null; drawShapes(); } });
+    function rememberSimulatedTouches(touched, previousPrice, price) {
+        if (previousPrice === null || analysisCandleTime === null) return;
+        const low = Math.min(previousPrice, price), high = Math.max(previousPrice, price);
+        analysisZones.forEach(zone => {
+            if (!zone.expired && analysisCandleTime >= zone.start_time && (zone.end_time === null || analysisCandleTime <= zone.end_time) && low <= zone.upper && high >= zone.lower && touched.size < 200) touched.add(Number(zone.id));
+        });
+    }
     marketField.addEventListener('change', () => {
+        clearSimulation(false);
+        candleInfo.hidden = true;
         requestId++;
+        analysisRequestId++;
+        analysisZones.clear();
+        document.getElementById('ttl-result-side').textContent = 'در حال بررسی';
         renderedTimeframe = null; renderedCandles = []; candleTimes = []; linesLoaded = false;
         selectedShapeId = null; setActiveTool(null); renderShapes([]); series.setData([]);
         refresh();
@@ -749,9 +1709,30 @@
     canvas.addEventListener('pointermove', handleCanvasPointerMove);
     canvas.addEventListener('pointerup', handleCanvasPointerUp);
     canvas.addEventListener('pointercancel', handleCanvasPointerUp);
+    el.addEventListener('pointerdown', event => {
+        const bounds = el.getBoundingClientRect();
+        if (event.button === 0 && !activeTool && selectedShapeId === null && event.clientX - bounds.left < chart.timeScale().width() && event.clientY - bounds.top < el.clientHeight - chart.timeScale().height()) el.classList.add('is-panning');
+    });
+    window.addEventListener('pointerup', () => el.classList.remove('is-panning'));
+    window.addEventListener('pointercancel', () => el.classList.remove('is-panning'));
+    window.addEventListener('blur', () => el.classList.remove('is-panning'));
     el.addEventListener('click', function (event) {
         const bounds = el.getBoundingClientRect();
         const point = pointFromChartCoordinates(event.clientX - bounds.left, event.clientY - bounds.top);
+        if (manualEntryZoneId !== null && point) {
+            const zone = analysisZones.get(manualEntryZoneId);
+            const shape = shapes.find(item => Number(item.id) === manualEntryZoneId);
+            if (!zone || !shape || !pointInsideShape(shape, point)) { status.textContent = 'نقطه ورود را داخل محدوده انتخاب کنید.'; return; }
+            const id = manualEntryZoneId; manualEntryZoneId = null;
+            const url = @json(route('chart.lines.manual-entry', ['trendLine' => '__ID__']));
+            fetch(url.replace('__ID__', encodeURIComponent(String(id))), {
+                method:'POST', headers:{'Accept':'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN': @json(csrf_token())},
+                body:JSON.stringify({strategy:strategyField.value, price:point.price})
+            }).then(response => { if (!response.ok) throw new Error(); return refreshAnalysis(); })
+                .then(() => { status.textContent = ''; }).catch(() => { status.textContent = 'ثبت نقطه ورود انجام نشد.'; });
+            event.stopPropagation();
+            return;
+        }
         if (activeTool) {
             handleDrawingChartClick({ point });
             return;
@@ -760,6 +1741,7 @@
         const hit = shapeAt(point);
         if (hit) {
             selectedShapeId = Number(hit.id);
+            if (usesGoldenZones() && hit.shape_type === 'trade_zone') status.textContent = 'دستگیره‌های SL و TP را برای تعیین سطح بکشید.';
             syncCanvasInput(); drawShapes();
         }
     }, true);
@@ -771,16 +1753,80 @@
         if (activeTool && pendingAnchor) hoverAnchor = pointFromChartParam(param);
         drawShapes();
     });
+    const crosshairX = document.getElementById('ttl-crosshair-x');
+    const crosshairY = document.getElementById('ttl-crosshair-y');
+    wrapper.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch') return;
+        const rect = wrapper.getBoundingClientRect();
+        const x = event.clientX - rect.left, y = event.clientY - rect.top;
+        const visible = x >= 0 && x < chart.timeScale().width() && y >= 0 && y < el.clientHeight - chart.timeScale().height();
+        crosshairX.hidden = !visible; crosshairY.hidden = !visible; axisCursor.hidden = !visible;
+        if (visible) {
+            crosshairX.style.left = `${x}px`; crosshairY.style.top = `${y}px`;
+            const price = series.coordinateToPrice(y);
+            if (price === null) axisCursor.hidden = true;
+            else { axisCursor.style.top = `${y}px`; axisCursor.textContent = series.priceFormatter().format(price); }
+        }
+    });
+    wrapper.addEventListener('pointerleave', () => { crosshairX.hidden = true; crosshairY.hidden = true; axisCursor.hidden = true; });
+    function showCandleInfo(point, candle) {
+        if (!point || !candle || !Number.isFinite(candle.high) || !Number.isFinite(candle.low)) {
+            candleInfo.hidden = true;
+            return;
+        }
+        const highY = series.priceToCoordinate(candle.high), lowY = series.priceToCoordinate(candle.low);
+        if (highY === null || lowY === null || point.y < Math.min(highY, lowY) - 4 || point.y > Math.max(highY, lowY) + 4) {
+            candleInfo.hidden = true;
+            return;
+        }
+        const candlePrice = value => Number(value).toLocaleString('en-US', {maximumFractionDigits:8, useGrouping:false});
+        candleInfo.replaceChildren();
+        [['O', candle.open], ['H', candle.high], ['L', candle.low], ['C', candle.close]].forEach(([label, value]) => {
+            const pair = document.createElement('span');
+            const number = document.createElement('span');
+            pair.className = 'ttl-candle-pair';
+            number.className = 'ttl-number';
+            number.textContent = candlePrice(value);
+            pair.append(label, number);
+            candleInfo.appendChild(pair);
+        });
+        candleInfo.hidden = false;
+    }
+    chart.subscribeClick(function (param) {
+        if (!activeTool) showCandleInfo(param.point, param.seriesData.get(series));
+    });
+    canvas.addEventListener('click', event => {
+        if (activeTool) return;
+        const rect = canvas.getBoundingClientRect();
+        const point = {x: event.clientX - rect.left, y: event.clientY - rect.top};
+        const logical = chart.timeScale().coordinateToLogical(point.x);
+        const time = Number.isFinite(logical) ? candleTimes[Math.round(logical)] : null;
+        showCandleInfo(point, renderedCandles.find(candle => candle.time === time));
+    });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(entries => {
         if (entries[0] && entries[0].contentRect.width > 0) {
-            chart.applyOptions({width:entries[0].contentRect.width});
+            chart.applyOptions({width:entries[0].contentRect.width, height:el.clientHeight});
             resizeCanvas();
         }
     }).observe(wrapper);
     window.addEventListener('resize', () => {
         if (!el.clientWidth) return;
-        chart.applyOptions({width:el.clientWidth}); resizeCanvas();
+        chart.applyOptions({width:el.clientWidth, height:el.clientHeight}); resizeCanvas();
     });
+    function updateCountdown() {
+        const latest = renderedCandles[renderedCandles.length - 1];
+        const match = /^(\d+)([mhdw])$/.exec(renderedTimeframe?.split('|').pop() || '');
+        const coordinate = latest ? series.priceToCoordinate(latest.close) : null;
+        const plotHeight = el.clientHeight - chart.timeScale().height();
+        if (!latest || !match || coordinate === null || coordinate < 0 || coordinate >= plotHeight) { axisCountdown.hidden = true; return; }
+        const duration = Number(match[1]) * {m:60, h:3600, d:86400, w:604800}[match[2]];
+        const remaining = Math.max(0, Math.ceil(latest.time + duration - Date.now() / 1000));
+        const hours = Math.floor(remaining / 3600), minutes = Math.floor(remaining % 3600 / 60), seconds = remaining % 60;
+        axisCountdown.textContent = [hours ? String(hours).padStart(2, '0') : null, String(minutes).padStart(2, '0'), String(seconds).padStart(2, '0')].filter(part => part !== null).join(':');
+        axisCountdown.style.top = `${Math.min(plotHeight - 14, coordinate + 12)}px`;
+        axisCountdown.hidden = false;
+    }
+    window.setInterval(updateCountdown, 1000);
     resizeCanvas();
     refresh(); window.setInterval(() => {
         if (!document.hidden && !polling) {
@@ -788,76 +1834,129 @@
             refresh().finally(() => { polling = false; });
         }
     }, 3000);
+    window.setInterval(() => { if (!document.hidden) refreshAnalysis(true); }, 10000);
 
     const newsRows = document.getElementById('ttl-news-rows');
     const newsTab = tabButtons.news;
     const newsAlertMark = document.getElementById('ttl-news-alert-mark');
     const newsAlertMessage = document.getElementById('ttl-news-alert-message');
+    const newsStatus = document.getElementById('ttl-news-status');
     let newsEvents = [];
+    let newsRenderedMinute = null;
+    let newsLoaded = false;
+    let newsLoading = false;
+    const tehranDate = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tehran', year:'numeric', month:'2-digit', day:'2-digit'});
+
+    function newsRelativeTime(event, now) {
+        const difference = Number(event.timestamp) * 1000 - now;
+        if (!Number.isFinite(difference)) return 'زمان نامشخص';
+        const minutes = Math.floor(Math.abs(difference) / 60000);
+        if (minutes === 0) return 'هم‌اکنون';
+        const hours = Math.floor(minutes / 60);
+        const remainder = minutes % 60;
+        const number = new Intl.NumberFormat('fa-IR');
+        const duration = [hours ? `${number.format(hours)} ساعت` : '', remainder ? `${number.format(remainder)} دقیقه` : ''].filter(Boolean).join(' و ');
+        return difference > 0 ? `${duration} دیگر` : `${duration} پیش`;
+    }
+
+    function renderNewsRows() {
+        const now = Date.now();
+        const events = newsEvents.filter(event => tehranDate.format(new Date(Number(event.timestamp) * 1000)) === tehranDate.format(new Date(now)))
+            .map(event => ({event, time:Number(event.timestamp) * 1000}))
+            .sort((first, second) => {
+                const firstNear = first.time >= now - 15 * 60 * 1000 && first.time <= now + 30 * 60 * 1000;
+                const secondNear = second.time >= now - 15 * 60 * 1000 && second.time <= now + 30 * 60 * 1000;
+                return Number(secondNear) - Number(firstNear) || first.time - second.time;
+            });
+        newsRows.replaceChildren();
+        if (!events.length) {
+            const row = document.createElement('tr'); const cell = document.createElement('td');
+            cell.colSpan = 5; cell.textContent = 'خبری برای امروز ثبت نشده است.'; row.appendChild(cell); newsRows.appendChild(row);
+            return;
+        }
+        events.forEach(({event, time}) => {
+            const row = document.createElement('tr');
+            row.classList.toggle('is-near', time >= now - 15 * 60 * 1000 && time <= now + 30 * 60 * 1000);
+            [newsRelativeTime(event, now), event.event, event.impact || '—', event.estimate || '—', event.previous || '—'].forEach(value => {
+                const cell = document.createElement('td'); cell.textContent = value; row.appendChild(cell);
+            });
+            newsRows.appendChild(row);
+        });
+    }
 
     function updateNewsAlert() {
         const now = Date.now();
         const nextHourEvents = newsEvents.filter(event => {
             let timestamp = Number(event.timestamp);
             if (timestamp > 1000000000000) timestamp = Math.floor(timestamp / 1000);
-            const impact = String(event.impact || '').trim().toLowerCase();
             const eventTime = timestamp * 1000;
             return Number.isFinite(timestamp)
-                && eventTime >= now
-                && eventTime <= now + 60 * 60 * 1000
-                && ['medium', 'moderate', 'high'].includes(impact);
+                && eventTime >= now - 15 * 60 * 1000
+                && eventTime <= now + 60 * 60 * 1000;
         });
 
         const hasAlert = nextHourEvents.length > 0;
+        const urgent = nextHourEvents.some(event => {
+            let timestamp = Number(event.timestamp);
+            if (timestamp > 1000000000000) timestamp = Math.floor(timestamp / 1000);
+            return timestamp * 1000 <= now + 15 * 60 * 1000;
+        });
         newsTab.classList.toggle('has-alert', hasAlert);
+        newsTab.classList.toggle('is-urgent', urgent);
         newsAlertMark.hidden = !hasAlert;
         newsAlertMark.textContent = hasAlert ? String(nextHourEvents.length) : '!';
         newsTab.setAttribute('aria-label', hasAlert
-            ? `هشدار: ${nextHourEvents.length} خبر با اهمیت متوسط یا بالا در ساعت آینده`
+            ? `هشدار: ${nextHourEvents.length} خبر نزدیک${urgent ? '؛ خبر در بازه ۱۵ دقیقه قبل یا بعد' : ''}`
             : 'اخبار');
-        newsTab.title = hasAlert ? 'خبر بااهمیت در یک ساعت آینده' : '';
+        newsTab.title = urgent ? 'خبر در بازه ۱۵ دقیقه قبل یا بعد' : (hasAlert ? 'خبر در یک ساعت آینده' : 'اخبار');
         newsAlertMessage.hidden = !hasAlert;
 
         if (hasAlert) {
             const firstEvent = nextHourEvents[0];
-            const time = firstEvent.time ? `، ساعت ${firstEvent.time}` : '';
-            newsAlertMessage.textContent = `${nextHourEvents.length} خبر USD با اهمیت متوسط یا بالا در یک ساعت آینده${time}: ${firstEvent.event || 'رویداد اقتصادی'}`;
+            newsAlertMessage.textContent = `${nextHourEvents.length} خبر USD نزدیک، ${newsRelativeTime(firstEvent, now)}: ${firstEvent.event || 'رویداد اقتصادی'}`;
         } else {
             newsAlertMessage.textContent = '';
         }
+        const minute = Math.floor(now / 60000);
+        if (newsLoaded && minute !== newsRenderedMinute) { newsRenderedMinute = minute; renderNewsRows(); }
     }
 
     async function loadUsdNews() {
+        if (newsLoading) return;
+        newsLoading = true;
         try {
-            const response = await fetch(@json(route('strategies.three-trend-lines.news')), { headers:{Accept:'application/json'}, cache:'no-store' });
+            const response = await fetch(@json(route('chart.news')), { headers:{Accept:'application/json'}, cache:'no-store' });
             const result = await response.json();
             if (!response.ok || !result.success) throw new Error(result.message || 'news unavailable');
             const events = Array.isArray(result.events) ? result.events : [];
+            newsStatus.hidden = !result.stale;
+            newsStatus.textContent = result.stale ? 'ارتباط با منبع اخبار قطع است؛ آخرین داده‌های ذخیره‌شده نمایش داده می‌شوند.' : '';
             newsEvents = events;
+            newsLoaded = true;
+            newsRenderedMinute = null;
             updateNewsAlert();
-            newsRows.replaceChildren();
-            if (!events.length) {
-                const row = document.createElement('tr'); const cell = document.createElement('td');
-                cell.colSpan = 5; cell.textContent = 'برای ۲۴ ساعت آینده خبر USD ثبت نشده است.'; row.appendChild(cell); newsRows.appendChild(row);
-            } else {
-                events.forEach(event => {
-                    const row = document.createElement('tr');
-                    [event.time, event.event, event.impact || '—', event.estimate || '—', event.previous || '—'].forEach(value => {
-                        const cell = document.createElement('td'); cell.textContent = value; row.appendChild(cell);
-                    });
-                    newsRows.appendChild(row);
-                });
-            }
         } catch (_) {
-            newsEvents = [];
             updateNewsAlert();
+            newsStatus.hidden = false;
+            newsStatus.textContent = 'دریافت اخبار ممکن نشد؛ اتصال را بررسی کنید.';
+            if (newsEvents.length) return;
             newsRows.replaceChildren();
             const row = document.createElement('tr'); const cell = document.createElement('td');
             cell.colSpan = 5; cell.textContent = 'در حال حاضر داده‌ای برای نمایش در دسترس نیست.'; row.appendChild(cell); newsRows.appendChild(row);
+        } finally {
+            newsLoading = false;
         }
     }
     loadUsdNews();
-    window.setInterval(updateNewsAlert, 30000);
+    window.setInterval(updateNewsAlert, 5 * 60 * 1000);
+    window.setInterval(() => {
+        if (newsLoaded && !document.hidden) {
+            newsRenderedMinute = Math.floor(Date.now() / 60000);
+            renderNewsRows();
+        }
+    }, 60 * 1000);
+    window.setInterval(() => { if (!document.hidden) loadUsdNews(); }, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadUsdNews(); });
 })();
 </script>
 @endpush

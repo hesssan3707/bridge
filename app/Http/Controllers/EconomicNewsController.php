@@ -11,61 +11,56 @@ class EconomicNewsController extends Controller
 {
     public function upcomingUsd(): JsonResponse
     {
-        $apiKey = (string) config('services.finnhub.key');
-        if ($apiKey === '') {
-            return response()->json([
-                'success' => false,
-                'message' => 'FINNHUB_API_KEY is not configured.',
-            ], 503);
-        }
-
         $now = now()->utc();
         $cutoff = $now->copy()->subMonth();
 
         try {
-            $result = DB::transaction(function () use ($apiKey, $now, $cutoff) {
+            $result = DB::transaction(function () use ($now, $cutoff) {
                 DB::table('economic_news')->where('event_at', '<', $cutoff)->delete();
                 DB::table('economic_news_syncs')->insertOrIgnore([
-                    'provider' => 'finnhub',
+                    'provider' => 'forexfactory',
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
 
                 $sync = DB::table('economic_news_syncs')
-                    ->where('provider', 'finnhub')
+                    ->where('provider', 'forexfactory')
                     ->lockForUpdate()
                     ->first();
 
                 if ($sync->next_fetch_at && Carbon::parse($sync->next_fetch_at, 'UTC')->gt($now)) {
-                    return ['cached' => true, 'error' => null];
+                    $stale = !$sync->checked_at || Carbon::parse($sync->next_fetch_at, 'UTC')->gt(Carbon::parse($sync->checked_at, 'UTC')->addHour());
+
+                    return ['cached' => true, 'stale' => $stale, 'error' => !$sync->checked_at ? 'Economic news provider is unavailable.' : null];
                 }
 
                 $until = $now->copy()->addDay();
-                $response = Http::timeout(10)->get('https://finnhub.io/api/v1/calendar/economic', [
-                    'from' => $now->toDateString(),
-                    'to' => $until->toDateString(),
-                    'token' => $apiKey,
-                ]);
-
-                if (!$response->successful()) {
-                    DB::table('economic_news_syncs')->where('id', $sync->id)->update([
-                        'checked_at' => $now,
-                        'next_fetch_at' => $now->copy()->addMinutes(10),
-                        'updated_at' => $now,
-                    ]);
-
-                    return ['cached' => false, 'error' => 'Economic news provider returned an error.'];
+                $from = $now->copy()->timezone('Asia/Tehran')->startOfDay()->utc()->subMinutes(15);
+                try {
+                    $response = Http::timeout(20)->get('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+                } catch (\Illuminate\Http\Client\ConnectionException) {
+                    DB::table('economic_news_syncs')->where('id', $sync->id)->update(['next_fetch_at' => $now->copy()->addMinutes(10), 'updated_at' => $now]);
+                    return ['cached' => true, 'stale' => true, 'error' => $sync->checked_at ? null : 'Economic news provider is unavailable.'];
                 }
 
-                $calendar = $response->json('economicCalendar', []);
+                if (!$response->successful() || !is_array($response->json()) || !array_is_list($response->json())) {
+                    DB::table('economic_news_syncs')->where('id', $sync->id)->update(['next_fetch_at' => $now->copy()->addMinutes(10), 'updated_at' => $now]);
+                    return ['cached' => true, 'stale' => true, 'error' => $sync->checked_at ? null : 'Economic news provider returned an error.'];
+                }
+
+                $calendar = $response->json();
                 $events = [];
                 foreach (is_array($calendar) ? $calendar : [] as $item) {
-                    if (strtoupper((string) ($item['country'] ?? '')) !== 'US') {
+                    if (strtoupper((string) ($item['country'] ?? '')) !== 'USD') {
                         continue;
                     }
 
-                    $rawTime = $item['time'] ?? null;
-                    if (!$rawTime) {
+                    if (!in_array(strtolower(trim((string) ($item['impact'] ?? ''))), ['medium', 'high'], true)) {
+                        continue;
+                    }
+
+                    $rawTime = $item['date'] ?? null;
+                    if (!is_string($rawTime) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/', $rawTime)) {
                         continue;
                     }
 
@@ -75,11 +70,11 @@ class EconomicNewsController extends Controller
                         continue;
                     }
 
-                    if ($eventAt->lt($now) || $eventAt->gt($until)) {
+                    if ($eventAt->lt($from) || $eventAt->gt($until)) {
                         continue;
                     }
 
-                    $eventName = trim((string) ($item['event'] ?? ''));
+                    $eventName = trim((string) ($item['title'] ?? ''));
                     if ($eventName === '') {
                         continue;
                     }
@@ -90,10 +85,10 @@ class EconomicNewsController extends Controller
                         'country' => 'US',
                         'event' => $eventName,
                         'impact' => isset($item['impact']) ? (string) $item['impact'] : null,
-                        'unit' => isset($item['unit']) ? (string) $item['unit'] : null,
-                        'estimate' => isset($item['estimate']) ? (string) $item['estimate'] : null,
-                        'previous' => isset($item['prev']) ? (string) $item['prev'] : null,
-                        'actual' => isset($item['actual']) ? (string) $item['actual'] : null,
+                        'unit' => null,
+                        'estimate' => isset($item['forecast']) ? (string) $item['forecast'] : null,
+                        'previous' => isset($item['previous']) ? (string) $item['previous'] : null,
+                        'actual' => null,
                         'event_at' => $eventAt,
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -108,21 +103,17 @@ class EconomicNewsController extends Controller
                     );
                 }
 
-                $lastUpcomingEvent = collect($events)
-                ->map(fn (array $event) => Carbon::parse($event['event_at'], 'UTC'))
-                    ->max();
-                $nextFetchAt = $lastUpcomingEvent
-                    ? $lastUpcomingEvent->copy()->addMinute()
-                    : $now->copy()->addDay();
+                DB::table('economic_news')->where('country', 'US')->whereBetween('event_at', [$from, $until])
+                    ->whereNotIn('event_key', array_column($events, 'event_key'))->delete();
 
                 DB::table('economic_news_syncs')->where('id', $sync->id)->update([
                     'checked_at' => $now,
-                    'next_fetch_at' => $nextFetchAt,
+                    'next_fetch_at' => $now->copy()->addHour(),
                     'has_events' => $events !== [],
                     'updated_at' => $now,
                 ]);
 
-                return ['cached' => false, 'error' => null];
+                return ['cached' => false, 'stale' => false, 'error' => null];
             });
         } catch (\Throwable $exception) {
             report($exception);
@@ -137,15 +128,19 @@ class EconomicNewsController extends Controller
             return response()->json(['success' => false, 'message' => $result['error']], 502);
         }
 
+        $startOfToday = $now->copy()->timezone('Asia/Tehran')->startOfDay()->utc();
+        $endOfToday = $now->copy()->timezone('Asia/Tehran')->endOfDay()->utc();
         $events = DB::table('economic_news')
             ->where('country', 'US')
-            ->whereBetween('event_at', [$now, $now->copy()->addDay()])
+            ->whereIn('impact', ['Medium', 'High', 'medium', 'high'])
+            ->whereBetween('event_at', [$startOfToday->copy()->subMinutes(15), $endOfToday])
             ->orderBy('event_at')
             ->get();
 
         return response()->json([
             'success' => true,
             'cached' => $result['cached'],
+            'stale' => $result['stale'],
             'events' => $events->map(static fn ($event) => [
                 'time' => Carbon::parse($event->event_at, 'UTC')->timezone('Asia/Tehran')->format('Y-m-d H:i'),
                 'timestamp' => Carbon::parse($event->event_at, 'UTC')->timestamp,

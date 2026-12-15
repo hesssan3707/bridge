@@ -16,6 +16,8 @@ class UserExchange extends Model
     protected $fillable = [
         'user_id',
         'exchange_name',
+        'maker_fee',
+        'taker_fee',
         'api_key',
         'api_secret',
         'api_passphrase',
@@ -77,6 +79,12 @@ class UserExchange extends Model
             return false;
         }
         if (auth()->check() && auth()->user()->isInvestor()) {
+            return false;
+        }
+        if ($this->hasDemoCredentials() && !$this->hasRealCredentials()) {
+            return true;
+        }
+        if ($this->hasRealCredentials() && !$this->hasDemoCredentials()) {
             return false;
         }
         return (bool) $value;

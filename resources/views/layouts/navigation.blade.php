@@ -170,6 +170,14 @@
     #adminMenu a:hover {
         color: #020202;
     }
+    .main-header .nav-links > a.selected,
+    .main-header .nav-links > div > a.selected,
+    .main-header .nav-links > div > button.selected,
+    .main-header .dropdown-list a.selected {
+        background: var(--primary-color);
+        color: #020202;
+        border-radius: 6px;
+    }
     /* Dropdown toggle links have different hover effect */
     .nav-links > div > a:hover {
         color: #333;
@@ -289,11 +297,12 @@
             <div id="strategiesMenu" class="dropdown-list">
                 <a href="{{ route('strategies.macd') }}">MACD Strategy</a>
                 <a href="{{ route('strategies.funding') }}">تحلیل فاندینگ و اوپن اینترست</a>
-                @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
-                    <a href="{{ route('strategies.three-trend-lines') }}">سه ترند لاین</a>
-                @endif
             </div>
         </div>
+
+        @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
+            <a href="{{ route('chart.index') }}" style="margin: 0 15px;">چارت</a>
+        @endif
 
         @if(!auth()->user()?->isInvestor())
             <!-- Spot Trading Menu -->
@@ -345,14 +354,14 @@
     <a href="{{ route('futures.journal') }}">ژورنال</a>
     <a href="{{ route('strategies.macd') }}">استراتژی MACD</a>
     <a href="{{ route('strategies.funding') }}">تحلیل فاندینگ و اوپن اینترست</a>
-    @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
-        <a href="{{ route('strategies.three-trend-lines') }}">سه ترند لاین</a>
-    @endif
     @if(!auth()->user()?->isInvestor())
         <a href="{{ route('api.documentation') }}">مستندات</a>
     @endif
 </div>
 <nav class="mobile-footer-nav">
+    @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
+        <a href="{{ route('chart.index') }}"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/></svg></span><span>چارت</span></a>
+    @endif
     @if(!auth()->user()?->isInvestor())
         <a href="{{ route('futures.order.create') }}">
             <span class="icon">
@@ -406,46 +415,16 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        const currentPath = window.location.pathname;
-
-        // Clear any existing selected styles first
-        const allLinks = document.querySelectorAll('.main-header a');
-        allLinks.forEach(link => {
-            link.classList.remove('selected');
-            link.style.backgroundColor = '';
-            link.style.color = '';
-        });
-
-        // Only highlight dropdown menu items that match current path
-        const dropdownLinks = document.querySelectorAll('#futuresMenu a, #spotMenu a, #adminMenu a, #strategiesMenu a');
-        let hasActiveDropdownItem = false;
-        dropdownLinks.forEach(link => {
-            const href = link.getAttribute('href');
-            if (href && href === currentPath) {
-                link.style.backgroundColor = 'var(--primary-color)';
-                link.style.color = '#fff';
-                hasActiveDropdownItem = true;
-            }
-        });
-
-        // Only highlight header-right links if no dropdown item is active
-        if (!hasActiveDropdownItem) {
-            const headerLinks = document.querySelectorAll('.main-header .header-right a[href]');
-            headerLinks.forEach(link => {
-                const href = link.getAttribute('href');
-                if (href && href === currentPath) {
-                    link.classList.add('selected');
-                }
-            });
-        }
-
-        // Mobile footer
-        const mobileNavLinks = document.querySelectorAll('.mobile-footer-nav a');
-        mobileNavLinks.forEach(link => {
-            const href = link.getAttribute('href');
-            if (href && href === currentPath) {
-                link.classList.add('selected');
-            }
+        const normalizePath = path => path.replace(/\/+$/, '') || '/';
+        const currentPath = normalizePath(window.location.pathname);
+        document.querySelectorAll('.main-header a[href], .mobile-footer-nav a[href]').forEach(link => {
+            if (link.getAttribute('href').startsWith('#')) return;
+            const url = new URL(link.href, window.location.href);
+            if (url.origin !== window.location.origin || normalizePath(url.pathname) !== currentPath) return;
+            link.classList.add('selected');
+            link.setAttribute('aria-current', 'page');
+            const dropdown = link.closest('.dropdown-list');
+            dropdown?.parentElement.querySelector(':scope > a, :scope > button')?.classList.add('selected');
         });
         const dropdowns = document.getElementsByClassName('dropdown-list');
 

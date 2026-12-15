@@ -122,6 +122,31 @@
         gap: 10px;
         flex-wrap: wrap;
     }
+    .exchange-fees-form .form-group {
+        margin-bottom: 20px;
+        text-align: right;
+    }
+    .exchange-fees-form label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #333;
+    }
+    .exchange-fees-form input {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #d8dce4;
+        border-radius: 8px;
+        font-size: 14px;
+        box-sizing: border-box;
+        direction: ltr;
+        transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .exchange-fees-form input:focus {
+        border-color: #007bff;
+        box-shadow: 0 0 8px rgba(0, 123, 255, 0.25);
+        outline: none;
+    }
     .status-badges {
         display: flex;
         flex-wrap: wrap;
@@ -472,6 +497,7 @@
                                                 <input type="checkbox" 
                                                        id="mode-switch-{{ $exchange->id }}" 
                                                        {{ $exchange->is_demo_active ? 'checked' : '' }}
+                                                       {{ !$exchange->hasDemoCredentials() || !$exchange->hasRealCredentials() ? 'disabled' : '' }}
                                                        onchange="switchMode({{ $exchange->id }}, this)">
                                                 <span class="slider round"></span>
                                                 <div class="switch-labels">
@@ -552,6 +578,12 @@
                                         <i class="fas fa-vial"></i> تست اتصال حساب دمو
                                     </button>
                                 @endif
+                                <button type="button" class="btn btn-primary exchange-fees-open"
+                                        data-action="{{ route('exchanges.fees', $exchange) }}"
+                                        data-maker="{{ number_format((float) ($exchange->maker_fee ?? 0.002), 3, '.', '') }}"
+                                        data-taker="{{ number_format((float) ($exchange->taker_fee ?? 0.006), 3, '.', '') }}">
+                                    <i class="fas fa-coins"></i> ثبت کارمزدها
+                                </button>
                             @endif
                         </div>
                         
@@ -581,7 +613,65 @@
     @endif
 </div>
 
+@if(!auth()->user()?->isInvestor())
+    <div id="exchangeFeesModal" class="alert-modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="exchangeFeesTitle">
+        <div class="alert-modal-container">
+            <div class="alert-modal-content">
+                <div class="alert-modal-header">
+                    <div class="alert-modal-icon"><i class="fas fa-coins" aria-hidden="true"></i></div>
+                    <h3 id="exchangeFeesTitle">ثبت کارمزدها</h3>
+                    <button type="button" class="alert-modal-close" aria-label="بستن" title="بستن" id="exchangeFeesClose"><i class="fas fa-times" aria-hidden="true"></i></button>
+                </div>
+                <form method="POST" class="exchange-fees-form" id="exchangeFeesForm">
+                    @csrf
+                    @method('PUT')
+                    <div class="alert-modal-body">
+                        <div class="form-group">
+                            <label for="exchangeMakerFee">کارمزد میکر</label>
+                            <input id="exchangeMakerFee" type="number" name="maker_fee" min="0" max="1" step="0.001" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="exchangeTakerFee">کارمزد تیکر</label>
+                            <input id="exchangeTakerFee" type="number" name="taker_fee" min="0" max="1" step="0.001" required>
+                        </div>
+                    </div>
+                    <div class="alert-modal-footer"><button type="submit" class="btn btn-primary">ذخیره کارمزدها</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+@endif
+
 <script>
+const exchangeFeesModal = document.getElementById('exchangeFeesModal');
+if (exchangeFeesModal) {
+    const exchangeFeesForm = document.getElementById('exchangeFeesForm');
+    const makerFeeInput = document.getElementById('exchangeMakerFee');
+    const takerFeeInput = document.getElementById('exchangeTakerFee');
+    let exchangeFeesTrigger = null;
+    const closeExchangeFees = () => {
+        exchangeFeesModal.classList.remove('show');
+        exchangeFeesModal.style.display = 'none';
+        exchangeFeesTrigger?.focus();
+    };
+    document.querySelectorAll('.exchange-fees-open').forEach(button => button.addEventListener('click', () => {
+        exchangeFeesTrigger = button;
+        exchangeFeesForm.action = button.dataset.action;
+        makerFeeInput.value = button.dataset.maker;
+        takerFeeInput.value = button.dataset.taker;
+        exchangeFeesModal.style.display = 'flex';
+        requestAnimationFrame(() => exchangeFeesModal.classList.add('show'));
+        makerFeeInput.focus();
+    }));
+    document.getElementById('exchangeFeesClose').addEventListener('click', closeExchangeFees);
+    exchangeFeesModal.addEventListener('click', event => {
+        if (event.target === exchangeFeesModal) closeExchangeFees();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && exchangeFeesModal.style.display !== 'none') closeExchangeFees();
+    });
+}
+
 async function switchMode(exchangeId, checkbox) {
             const originalState = checkbox.checked;
             
