@@ -75,10 +75,6 @@
     }
     /* (Old mobile redirect buttons removed; now using compact tabs partial) */
     /* Badges for period state */
-    .badge { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; margin-inline-start:8px; }
-    .badge-active { background: #ffffff; color:#111; border: 1px solid rgba(0,0,0,0.25); }
-    .badge-ended { background: #000000; color:#ffffff; border: 1px solid rgba(255,255,255,0.25); }
-    .badge-default { background: rgba(0,123,255,0.8); color:#0d6efd; border:1px solid rgba(0,123,255,0.35); }
     /* Modern CTA button for starting period */
     .btn-start-period {
         background: linear-gradient(135deg, #007bff, #0056b3);
@@ -284,26 +280,6 @@
         </div>
         
         <style>
-            /* Badges */
-            .badge-status-active {
-                background: rgba(255, 255, 255, 0.8);
-                color: #28a745;
-                border: 1px solid rgba(40, 167, 69, 0.3);
-                padding: 4px 10px;
-                border-radius: 8px;
-                font-size: 0.8em;
-                font-weight: 500;
-            }
-            .badge-status-ended {
-                background: rgba(0, 0, 0, 0.8);
-                color: #dc3545;
-                border: 1px solid rgba(220, 53, 69, 0.3);
-                padding: 4px 10px;
-                border-radius: 8px;
-                font-size: 0.8em;
-                font-weight: 500;
-            }
-
             /* End Period Button */
             .btn-end-period-action {
                 background: rgba(0, 0, 0, 0.3);
@@ -356,7 +332,7 @@
                         @csrf
                         <div class="alert-modal-body">
                             <div style="display:flex; flex-direction:column; gap:10px; text-align:start;">
-                                <label for="periodName" style="font-weight:600; color:#333;">نام دوره </label>
+                                <label for="periodName" style="font-weight:600;">نام دوره </label>
                                 <input id="periodName" type="text" name="name" class="form-control modern-input" placeholder="مثلاً: فصل پاییز یا کمپین Q3" required />
                             </div>
                         </div>

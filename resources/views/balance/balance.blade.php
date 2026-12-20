@@ -17,6 +17,8 @@
     }
 
     .balance-card {
+        background: rgba(15,23,42,.28);
+        border: 1px solid rgba(255,255,255,.18);
         border-radius: 12px;
         box-shadow: 0 4px 12px rgba(0,0,0,0.4);
         margin-bottom: 20px;
@@ -74,13 +76,13 @@
 
     .balance-usd {
         font-size: 0.9em;
-        color: #718096;
+        color: #cbd5e1;
     }
 
     .empty-balance {
         text-align: center;
         padding: 40px 20px;
-        color: #718096;
+        color: #cbd5e1;
     }
 
     .error-message {
@@ -108,10 +110,6 @@
     }
 
     .refresh-btn {
-        background: var(--primary-color);
-        color: white;
-        border: none;
-        border-radius: 8px;
         padding: 10px 20px;
         font-size: 16px;
         cursor: pointer;
@@ -130,26 +128,31 @@
 
     .balance-type-tabs {
         display: flex;
-        border-radius: 8px;
+        gap: 8px;
+        padding: 5px;
+        background: rgba(15,23,42,.35);
+        border: 1px solid rgba(255,255,255,.12);
+        border-radius: 12px;
         margin-bottom: 20px;
-        overflow: hidden;
     }
 
     .balance-tab {
         flex: 1;
         padding: 12px;
         text-align: center;
-        background: transparent;
-        border: none;
         cursor: pointer;
-        font-weight: 500;
-        transition: all 0.3s;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background .2s, color .2s, border-color .2s;
     }
 
-    .balance-tab.active {
-        background: var(--primary-color);
-        color: white;
-    }
+    .balance-tab:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .balance-tab.active { background: rgba(148,163,184,.18); border-color: rgba(203,213,225,.25); color: #fff; }
+    .balance-tab:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 
     .balance-section {
         display: none;
@@ -171,11 +174,11 @@
     @if(!isset($error))
         <div class="balance-type-tabs">
             @if(!auth()->user()?->isInvestor())
-                <button class="balance-tab active" onclick="switchTab('spot')">
+                <button type="button" class="balance-tab active" aria-pressed="true" onclick="switchTab('spot', this)">
                     کیف پول اسپات
                 </button>
             @endif
-            <button class="balance-tab {{ auth()->user()?->isInvestor() ? 'active' : '' }}" onclick="switchTab('perpetual')">
+            <button type="button" class="balance-tab {{ auth()->user()?->isInvestor() ? 'active' : '' }}" aria-pressed="{{ auth()->user()?->isInvestor() ? 'true' : 'false' }}" onclick="switchTab('perpetual', this)">
                 کیف پول آتی
             </button>
         </div>
@@ -229,7 +232,7 @@
                 <div class="balance-card">
                     <div class="balance-header perpetual">
                         <div class="total-equity">
-                            ${{ number_format($perpetualTotalEquity ?? 0, 2) }}
+                            @if(isset($perpetualTotalEquity)) ${{ number_format($perpetualTotalEquity, 2) }} @else — @endif
                         </div>
                     </div>
                     <div class="balance-content">
@@ -264,7 +267,7 @@
             @endif
         </div>
 
-        <button class="refresh-btn" onclick="location.reload()">
+        <button class="refresh-btn btn-glass btn-glass-primary is-active" onclick="location.reload()">
             بروزرسانی موجودی
         </button>
     @endif
@@ -274,16 +277,20 @@
 
 @push('scripts')
 <script>
-    function switchTab(tabName) {
+    function switchTab(tabName, selectedTab) {
         // Remove active class from all tabs and sections
         const tabs = document.querySelectorAll('.balance-tab');
         const sections = document.querySelectorAll('.balance-section');
 
-        tabs.forEach(tab => tab.classList.remove('active'));
+        tabs.forEach(tab => {
+            tab.classList.remove('active');
+            tab.setAttribute('aria-pressed', 'false');
+        });
         sections.forEach(section => section.classList.remove('active'));
 
         // Add active class to selected tab and section
-        event.target.classList.add('active');
+        selectedTab.classList.add('active');
+        selectedTab.setAttribute('aria-pressed', 'true');
         document.getElementById(tabName + '-section').classList.add('active');
     }
 </script>

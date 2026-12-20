@@ -63,19 +63,6 @@
         width: 100%;
         box-sizing: border-box;
     }
-    .btn-primary:hover {
-        opacity: 0.9;
-    }
-    .btn-secondary {
-        background-color: #6c757d;
-        color:black;
-        margin-top: 10px;
-    }
-    .btn-secondary:hover {
-        background-color: #5a6268;
-        color: white;
-        text-decoration: none;
-    }
     .invalid-feedback {
         color: #dc3545;
         font-size: 14px;
@@ -179,7 +166,7 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 </script>
-
+@endpush
 
 @section('content')
 <div class="container">
@@ -233,11 +220,11 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-primary">
+            <button type="submit" class="btn btn-glass btn-glass-primary is-active">
                 تغییر رمز عبور
             </button>
 
-            <a href="{{ route('profile.index') }}" class="btn btn-secondary">
+            <a href="{{ route('profile.index') }}" class="btn btn-glass">
                 بازگشت به پروفایل
             </a>
         </form>

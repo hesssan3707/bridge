@@ -273,6 +273,13 @@ class UserManagementController extends Controller
                 return back()->withErrors($validator);
             }
 
+            if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+                $valid = app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange);
+                $exchange->update(['validation_results' => ['connection' => $valid], 'last_validation_at' => now()]);
+                $exchange->activate(auth()->id(), $request->admin_notes, false);
+                return back()->with('success', 'اتصال تأیید و حساب صرافی فعال شد.');
+            }
+
             // Run validation and save results before activation
             try {
                 $exchangeService = ExchangeFactory::create(
@@ -398,149 +405,25 @@ class UserManagementController extends Controller
      */
     public function testExchangeConnection(Request $request, UserExchange $exchange)
     {
-        try {
-            $testType = $request->input('test_type', 'real');
-            
-            // Determine which credentials to use
-            if ($testType === 'demo') {
-                if (!$exchange->hasDemoCredentials()) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'اطلاعات حساب دمو برای این صرافی موجود نیست.'
-                    ], 400);
-                }
-                $apiKey = $exchange->demo_api_key;
-                $apiSecret = $exchange->demo_api_secret;
-                $apiPassphrase = $exchange->demo_api_passphrase;
-            } else {
-                $apiKey = $exchange->api_key;
-                $apiSecret = $exchange->api_secret;
-                $apiPassphrase = $exchange->api_passphrase;
+        $demo = $request->input('test_type', 'real') === 'demo';
+        if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+            $valid = !$demo && app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange);
+        } else {
+            $key = $demo ? $exchange->demo_api_key : $exchange->api_key;
+            $secret = $demo ? $exchange->demo_api_secret : $exchange->api_secret;
+            $passphrase = $demo ? $exchange->demo_api_passphrase : $exchange->api_passphrase;
+            try {
+                $valid = !empty($key) && !empty($secret) && (!$demo || $exchange->supportsDemo())
+                    && app(\App\Services\Exchanges\ExchangeConnectionTester::class)->test($exchange->exchange_name, $key, $secret, $demo, $passphrase);
+            } catch (\Throwable $exception) {
+                $valid = false;
             }
-
-            // Create exchange service instance
-            $exchangeService = ExchangeFactory::create(
-                $exchange->exchange_name,
-                $apiKey,
-                $apiSecret,
-                $testType === 'demo',
-                $apiPassphrase
-            );
-
-            // Run comprehensive validation
-            $validation = $exchangeService->validateAPIAccess();
-            
-            // Prepare response with Persian messages
-            $responseMessage = '';
-            $validationDetails = [];
-            
-            // Check IP access
-            if (!$validation['ip']['success']) {
-                $responseMessage = 'آدرس IP سرور در لیست مجاز کلید API قرار ندارد';
-                $validationDetails['ip'] = [
-                    'status' => 'blocked',
-                    'message' => $validation['ip']['message']
-                ];
-            } else {
-                $validationDetails['ip'] = [
-                    'status' => 'allowed',
-                    'message' => 'آدرس IP مجاز است'
-                ];
-            }
-            
-            // Check spot access
-            if (!$validation['spot']['success']) {
-                if (($validation['spot']['details']['error_type'] ?? null) === 'not_supported') {
-                    $validationDetails['spot'] = [
-                        'status' => 'not_supported',
-                        'message' => 'این صرافی از معاملات اسپات پشتیبانی نمی‌کند'
-                    ];
-                } else {
-                    $validationDetails['spot'] = [
-                        'status' => 'denied',
-                        'message' => 'کلید API مجوز معاملات اسپات ندارد'
-                    ];
-                }
-            } else {
-                $validationDetails['spot'] = [
-                    'status' => 'allowed',
-                    'message' => 'دسترسی به معاملات اسپات تأیید شد'
-                ];
-            }
-            
-            // Check futures access
-            if (!$validation['futures']['success']) {
-                if (($validation['futures']['details']['error_type'] ?? null) === 'not_supported') {
-                    $validationDetails['futures'] = [
-                        'status' => 'not_supported',
-                        'message' => 'این صرافی از معاملات آتی پشتیبانی نمی‌کند'
-                    ];
-                } elseif (($validation['futures']['details']['error_type'] ?? null) === 'unknown') {
-                    $validationDetails['futures'] = [
-                        'status' => 'unknown',
-                        'message' => 'اتصال برقرار است، اما مجوز معامله آتی قابل تأیید نیست.',
-                    ];
-                } else {
-                    $validationDetails['futures'] = [
-                        'status' => 'denied',
-                        'message' => 'کلید API مجوز معاملات آتی ندارد'
-                    ];
-                }
-            } else {
-                $validationDetails['futures'] = [
-                    'status' => 'allowed',
-                    'message' => 'دسترسی به معاملات آتی تأیید شد'
-                ];
-            }
-            
-            // Determine overall status and recommendation
-            $overallSuccess = $validation['overall'];
-            $hasAnyTrading = $validation['spot']['success'] || $validation['futures']['success'];
-            
-            $credentialType = $testType === 'demo' ? 'حساب دمو' : 'حساب واقعی';
-            
-            if (!$validation['ip']['success']) {
-                $recommendation = 'reject';
-                $responseMessage = "توصیه: این درخواست را رد کنید. آدرس IP سرور در لیست مجاز {$credentialType} نیست.";
-            } elseif (!$hasAnyTrading && ($validation['futures']['details']['error_type'] ?? null) === 'unknown') {
-                $recommendation = 'manual_review';
-                $responseMessage = 'اتصال برقرار است؛ مجوز معامله آتی نیاز به بررسی دستی دارد.';
-            } elseif (!$hasAnyTrading) {
-                $recommendation = 'reject';
-                $responseMessage = "توصیه: این درخواست را رد کنید. کلید API {$credentialType} هیچ مجوز معاملاتی ندارد.";
-            } elseif ($validation['spot']['success'] && $validation['futures']['success']) {
-                $recommendation = 'approve';
-                $responseMessage = "توصیه: این درخواست را تأیید کنید. تمام دسترسی‌های {$credentialType} موجود است.";
-            } else {
-                $recommendation = 'approve_with_warning';
-                $limitedAccess = $validation['spot']['success'] ? 'فقط معاملات اسپات' : 'فقط معاملات آتی';
-                $responseMessage = "توصیه: می‌توانید تأیید کنید اما کاربر در {$credentialType} {$limitedAccess} خواهد داشت.";
-            }
-            
-            return response()->json([
-                'success' => true,
-                'overall_success' => $overallSuccess,
-                'recommendation' => $recommendation,
-                'message' => $responseMessage,
-                'details' => $validationDetails,
-                'raw_validation' => $validation // for debugging
-            ]);
-            
-        } catch (\Exception $e) {
-            Log::error('Exchange connection test failed: ' . $e->getMessage(), [
-                'exchange_id' => $exchange->id,
-                'exchange_name' => $exchange->exchange_name,
-                'user_id' => $exchange->user_id
-            ]);
-            
-            return response()->json([
-                'success' => false,
-                'message' => 'خطا در تست اتصال: ' . $e->getMessage(),
-                'recommendation' => 'manual_review',
-                'details' => [
-                    'error' => $e->getMessage()
-                ]
-            ], 500);
         }
+
+        return response()->json([
+            'success' => $valid,
+            'overall_success' => $valid,
+            'message' => $valid ? 'اتصال موفق بود.' : 'تست اتصال ناموفق بود.',
+        ]);
     }
 }

@@ -652,9 +652,8 @@ class FuturesController extends Controller
             $validated['entry2'] = $validated['entry1'];
         }
 
+        $submittedCount = 0;
         try {
-            DB::beginTransaction();
-
             // Get user's active exchange service
             $exchangeService = $this->getExchangeService();
 
@@ -936,12 +935,9 @@ class FuturesController extends Controller
                 // Always add hedge mode parameters based on exchange
                 $this->addHedgeModeParameters($orderParams, $currentExchange->exchange_name, $side);
 
-                $responseData = $exchangeService->createOrder($orderParams);
-
-                Order::create([
+                app(\App\Services\Exchanges\FuturesOrderDispatch::class)->dispatch($exchangeService, $currentExchange, $orderParams, [
                     'user_exchange_id' => $currentExchange->id,
                     'is_demo'          => $currentExchange->is_demo_active,
-                    'order_id'         => $responseData['orderId'] ?? null,
                     'order_link_id'    => $orderLinkId,
                     'symbol'           => $symbol,
                     'entry_price'      => $finalPrice,
@@ -958,15 +954,17 @@ class FuturesController extends Controller
                     'entry_high'       => $entry2,
                     'cancel_price'     => isset($validated['cancel_price']) ? (float)$validated['cancel_price'] : null,
                 ]);
+                $submittedCount++;
             }
             
-            DB::commit();
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error('Futures order creation failed: ' . $e->getMessage());
 
             // Parse Bybit error message for user-friendly response
             $userFriendlyMessage = $this->parseExchangeError($e->getMessage());
+            if ($submittedCount > 0) {
+                $userFriendlyMessage .= " {$submittedCount} سفارش قبلی ثبت شده است؛ پیش از تلاش مجدد سفارش‌ها را بررسی کنید.";
+            }
 
             return back()->withErrors(['msg' => $userFriendlyMessage])->withInput();
         }
@@ -1359,8 +1357,6 @@ class FuturesController extends Controller
         $newOrderLinkId = (string) \Illuminate\Support\Str::uuid();
 
         try {
-            DB::beginTransaction();
-
             // Get precision info when not in local environment
             $pricePrec = 2;
             $qtyStr = (string) $order->amount; // already stored as final precision at creation
@@ -1439,22 +1435,11 @@ class FuturesController extends Controller
             // Hedge mode parameters per exchange
             $this->addHedgeModeParameters($params, $userExchange->exchange_name, $sideUpper);
 
-            // Create order on exchange
-            $responseData = $exchangeService->createOrder($params);
-
-            // Reset the DB record as reactivated pending
-            $order->order_id = $responseData['orderId'] ?? null;
-            $order->order_link_id = $newOrderLinkId;
-            $order->status = 'pending';
-            $order->created_at = now();
-            $order->closed_at = null;
-            $order->filled_at = null;
-            $order->filled_quantity = null;
-            $order->save();
-            
-            DB::commit();
+            app(\App\Services\Exchanges\FuturesOrderDispatch::class)->dispatch($exchangeService, $userExchange, $params, [
+                'order_link_id' => $newOrderLinkId, 'status' => 'pending', 'created_at' => now(),
+                'closed_at' => null, 'filled_at' => null, 'filled_quantity' => null,
+            ], $order);
         } catch (\Exception $e) {
-            DB::rollBack();
             \Illuminate\Support\Facades\Log::error('Futures order resend failed: ' . $e->getMessage());
             $userFriendlyMessage = $this->parseExchangeError($e->getMessage());
             return redirect()->route('futures.orders')->withErrors(['msg' => $userFriendlyMessage]);
@@ -1963,7 +1948,7 @@ class FuturesController extends Controller
 
         $pageQuery = (clone $candleQuery)->where('timeframe', $timeframe);
         if (!empty($validated['before'])) {
-            $timezone = in_array($exchange, ['bybit', 'weex'], true) ? 'UTC' : config('app.timezone');
+            $timezone = in_array($exchange, ['bybit', 'weex', 'lighter', 'aster'], true) ? 'UTC' : config('app.timezone');
             $pageQuery->where('timestamp', '<', \Carbon\Carbon::createFromTimestamp((int) $validated['before'], $timezone)->format('Y-m-d H:i:s'));
         }
         $ids = $pageQuery->selectRaw('MAX(id) AS id, timestamp')

@@ -19,25 +19,6 @@
     .redirect-buttons,
     .redirect-btn { display: none !important; }
 
-    .table-responsive {
-        overflow-x: auto;
-    }
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 20px;
-    }
-    th, td {
-        padding: 12px 15px;
-        border: 1px solid rgba(222, 226, 230, 0.05);
-        text-align: right;
-    }
-    thead {
-        background-color: rgba(253, 253, 253, 0.05);
-    }
-    tbody tr:nth-of-type(odd) {
-        background-color: rgba(249, 249, 249, 0.2);
-    }
     .delete-btn {
         background-color: #dc3545;
         color: white;
@@ -142,8 +123,6 @@
         text-align: center !important;
         direction: rtl;
     }
-    .alert-success { background: #d1e7dd; color: #0f5132; }
-    .alert-danger { background: #f8d7da; color: #842029; }
 
     /* Inline loader for chart overlay */
     .loader {
@@ -229,8 +208,8 @@
     ])
 
     <!-- Orders Table -->
-    <div class="table-responsive">
-        <table>
+    <div class="table-responsive trade-table-wrap">
+        <table class="trade-table">
             <thead>
                 <tr>
                     <th>جهت</th>
@@ -548,7 +527,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 localization: { locale: 'fa-IR' }
             });
 
-            const series = chart.addCandlestickSeries();
+            const series = chart.addCandlestickSeries({
+                upColor: '#26a69a', downColor: '#ef5350',
+                borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+                wickUpColor: '#26a69a', wickDownColor: '#ef5350'
+            });
             const candles = (data.candles || []).map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
             series.setData(candles);
 

@@ -77,7 +77,6 @@
         margin: 0 0 8px 0;
         font-size: 24px;
         font-weight: 700;
-        text-shadow: 0 2px 4px rgba(0,0,0,0.3);
     }
     .exchange-details {
         padding: 25px;
@@ -130,7 +129,7 @@
         display: block;
         margin-bottom: 8px;
         font-weight: 600;
-        color: #333;
+        color: var(--modal-text, #e2e8f0);
     }
     .exchange-fees-form input {
         width: 100%;
@@ -225,17 +224,11 @@
         background: linear-gradient(135deg, #007bff, #0056b3); 
         color: white; 
     }
-    .btn-success { 
-        background: linear-gradient(135deg, #28a745, #1e7e34); 
-        color: white; 
-    }
-    .btn-info { 
-        background: linear-gradient(135deg, #17a2b8, #117a8b); 
-        color: white; 
-    }
-    .btn-warning { 
-        background: linear-gradient(135deg, #ffc107, #e0a800); 
-        color: #212529; 
+    .exchange-actions .btn-success,
+    .exchange-actions .btn-info,
+    .exchange-actions .btn-warning {
+        background: #334155;
+        color: #f1f5f9;
     }
     .btn-danger { 
         background: linear-gradient(135deg, #dc3545, #c82333); 
@@ -561,6 +554,9 @@
                     <div class="exchange-actions">
                         <div class="action-buttons">
                             @if(!auth()->user()?->isInvestor())
+                                @if($exchange->is_active && $exchange->status === 'approved' && in_array($exchange->exchange_name, ['aster', 'lighter'], true))
+                                    <a href="{{ route('balance', ['exchange_id' => $exchange->id]) }}" class="btn btn-info">مشاهده موجودی</a>
+                                @endif
                                 @if($exchange->is_active || $exchange->status === 'rejected')
                                     <a href="{{ route('exchanges.edit', $exchange) }}" class="btn btn-warning">
                                         <i class="fas fa-edit"></i> ویرایش اطلاعات

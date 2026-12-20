@@ -25,6 +25,10 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 This project targets PHP 8.5.13 (PHP 8.5 series) and MySQL 9.7.4 LTS. Laravel 13 supports MySQL 5.7 and newer.
 
+Aster account validation and its experimental signed trading client run in PHP and require the GMP extension and Composer dependencies. Lighter ECDSA API key validation also runs in PHP, but validation of legacy Schnorr keys and the experimental Lighter trading client still require Python and the official Lighter SDK; these functions are unavailable on a PHP-only server. Install its dependencies with `python -m pip install --target storage/app/dex-python -r requirements-dex.txt` and set `DEX_PYTHON` if using that temporary integration. Candle streaming requires Node.js.
+
+The spot order UI supports Aster and Lighter, and the scheduled spot lifecycle synchronizes their pending orders. Lighter spot orders currently support limit orders with GTC only and require the PHP BCMath extension and the Python SDK. Lighter transaction submission is not order confirmation. Its client-order lookup covers a limited recent history; the fallback searches up to five pages of inactive orders. The per-account nonce lock is local to one application server; distributed deployments need a shared lock before enabling trading.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

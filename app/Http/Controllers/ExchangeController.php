@@ -78,6 +78,39 @@ class ExchangeController extends Controller
     public function store(Request $request)
     {
         $user = auth()->user();
+        if (in_array($request->input('exchange_name'), ['lighter', 'aster'], true)) {
+            $provider = $request->input('exchange_name');
+            abort_unless(\App\Models\ExchangeAvailability::enabled($provider), 404);
+            $rules = $provider === 'lighter' ? [
+                'account_index' => ['required', 'regex:/^(0|[1-9][0-9]{0,18})$/'],
+                'key_index' => ['required', 'integer', 'between:0,254'],
+                'private_key' => ['required', 'string', 'regex:/^(0x)?(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{80})$/'],
+            ] : [
+                'wallet_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                'signer_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                'private_key' => ['required', 'regex:/^(0x)?[0-9a-fA-F]{64}$/'],
+            ];
+            $rules['reason'] = ['nullable', 'string', 'max:500'];
+            $validator = Validator::make($request->all(), $rules);
+            if ($validator->fails()) return back()->withErrors($validator)->withInput($request->except(['private_key', 'api_secret', 'demo_api_secret']));
+            $credentials = $validator->validated();
+            unset($credentials['reason']);
+            $existing = $user->exchanges()->where('exchange_name', $provider)->first();
+            if ($existing && ($existing->is_active || $existing->status === 'pending')) {
+                return back()->withErrors(['exchange_name' => 'این صرافی قبلاً ثبت شده یا درخواست آن در انتظار بررسی است.']);
+            }
+            $exchange = $existing ?? new UserExchange(['user_id' => $user->id, 'exchange_name' => $provider]);
+            if (! $existing) {
+                $exchange->api_key = '';
+                $exchange->api_secret = '';
+            }
+            $exchange->dex_credentials = $credentials;
+            $exchange->status = 'pending';
+            $exchange->activation_requested_at = now();
+            $exchange->user_reason = $request->input('reason');
+            $exchange->save();
+            return redirect()->route('exchanges.index')->with('success', 'درخواست ثبت شد و در انتظار بررسی است. اعتبارنامه هنوز تأیید نشده است.');
+        }
         $validator = Validator::make($request->all(), [
             'exchange_name' => 'required|string|in:' . implode(',', ExchangeFactory::getSupportedExchanges()),
             'api_key' => 'nullable|string|min:8',
@@ -205,6 +238,9 @@ class ExchangeController extends Controller
 
             // Switch to hedge mode after making exchange default
             try {
+                if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+                    return redirect()->route('profile.index');
+                }
                 $exchangeService = ExchangeFactory::createForUserExchange($exchange);
                 $exchangeService->switchPositionMode(true, $owner->selected_market ?? null);
                 Log::info('Hedge mode activated during exchange switch', [
@@ -252,7 +288,9 @@ class ExchangeController extends Controller
 
 
 
-            $isConnected = ExchangeFactory::testUserExchangeConnection($exchange);
+            $isConnected = in_array($exchange->exchange_name, ['lighter', 'aster'], true)
+                ? app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange)
+                : ExchangeFactory::testUserExchangeConnection($exchange);
 
             return response()->json([
                 'success' => $isConnected,
@@ -278,11 +316,15 @@ class ExchangeController extends Controller
                 abort(403, 'دسترسی غیرمجاز');
             }
 
-            if (!$exchange->is_active) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'صرافی فعال نیست'
-                ]);
+            if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+                $credentials = $exchange->dex_credentials ?? [];
+                foreach (['account_index', 'key_index', 'wallet_address', 'signer_address', 'private_key'] as $field) {
+                    if ($request->filled($field)) $credentials[$field] = $request->input($field);
+                }
+                $candidate = clone $exchange;
+                $candidate->dex_credentials = $credentials;
+                $valid = app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($candidate);
+                return response()->json(['success' => $valid, 'message' => $valid ? 'اتصال امضاشده تأیید شد.' : 'اعتبارسنجی اتصال ناموفق بود.']);
             }
 
             // Get real credentials from request body (for testing new credentials) or from database (for saved credentials)
@@ -299,10 +341,9 @@ class ExchangeController extends Controller
 
 
             // Test with real credentials using ExchangeFactory
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, false, $request->input('api_passphrase') ?: $exchange->api_passphrase);
-            $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
+            $connected = app(\App\Services\Exchanges\ExchangeConnectionTester::class)->test($exchange->exchange_name, $apiKey, $apiSecret, false, $request->input('api_passphrase') ?: $exchange->api_passphrase);
             
-            if (isset($balance['list'][0])) {
+            if ($connected) {
                 return response()->json([
                     'success' => true,
                     'message' => 'اتصال حساب واقعی موفق'
@@ -333,13 +374,6 @@ class ExchangeController extends Controller
                 abort(403, 'دسترسی غیرمجاز');
             }
 
-            if (!$exchange->is_active) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'صرافی فعال نیست'
-                ]);
-            }
-
             // Get demo credentials from request body (for testing new credentials) or from database (for saved credentials)
             $demoApiKey = $request->input('demo_api_key') ?: $exchange->demo_api_key;
             $demoApiSecret = $request->input('demo_api_secret') ?: $exchange->demo_api_secret;
@@ -354,10 +388,9 @@ class ExchangeController extends Controller
 
 
             // Test with demo credentials using ExchangeFactory
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $demoApiKey, $demoApiSecret, true, $request->input('demo_api_passphrase') ?: $exchange->demo_api_passphrase);
-            $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
+            $connected = app(\App\Services\Exchanges\ExchangeConnectionTester::class)->test($exchange->exchange_name, $demoApiKey, $demoApiSecret, true, $request->input('demo_api_passphrase') ?: $exchange->demo_api_passphrase);
             
-            if (isset($balance['list'][0])) {
+            if ($connected) {
                 return response()->json([
                     'success' => true,
                     'message' => 'اتصال حساب دمو موفق'
@@ -384,6 +417,26 @@ class ExchangeController extends Controller
     public function testConnectionApi(Request $request)
     {
         try {
+            if (in_array($request->input('exchange_name'), ['lighter', 'aster'], true)) {
+                $provider = $request->input('exchange_name');
+                $rules = $provider === 'lighter' ? [
+                    'account_index' => ['required', 'regex:/^(0|[1-9][0-9]{0,18})$/'],
+                    'key_index' => ['required', 'integer', 'between:0,254'],
+                    'private_key' => ['required', 'regex:/^(0x)?(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{80})$/'],
+                ] : [
+                    'wallet_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                    'signer_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                    'private_key' => ['required', 'regex:/^(0x)?[0-9a-fA-F]{64}$/'],
+                ];
+                $validator = Validator::make($request->all(), $rules);
+                if ($validator->fails()) {
+                    return response()->json(['success' => false, 'message' => 'اطلاعات وارد شده نامعتبر است.']);
+                }
+                $exchange = new UserExchange(['exchange_name' => $provider]);
+                $exchange->dex_credentials = $validator->validated();
+                $valid = app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange);
+                return response()->json(['success' => $valid, 'message' => $valid ? 'اتصال موفق' : 'خطا در تست اتصال']);
+            }
             $validator = Validator::make($request->all(), [
                 'exchange_name' => 'required|string|in:' . implode(',', ExchangeFactory::getSupportedExchanges()),
                 'api_key' => 'required|string|min:8',
@@ -407,25 +460,9 @@ class ExchangeController extends Controller
 
 
             // Use ExchangeFactory::create for proper connection testing
-            $exchangeService = ExchangeFactory::create($exchangeName, $apiKey, $apiSecret, $isDemo, $request->input('api_passphrase'));
-            
-            // Test connection by checking wallet balance
-            // Different exchanges use different account types
-            $accountType = strtolower($exchangeName) === 'bybit' ? 'UNIFIED' : 'FUTURES';
-            $balance = $exchangeService->getWalletBalance($accountType, 'USDT');
+            $isValidBalance = app(\App\Services\Exchanges\ExchangeConnectionTester::class)->test($exchangeName, $apiKey, $apiSecret, $isDemo, $request->input('api_passphrase'));
             
             // Validate balance response based on exchange type
-            $isValidBalance = false;
-            if ($balance !== null) {
-                if (strtolower($exchangeName) === 'bybit') {
-                    // Bybit returns data in 'list' array
-                    $isValidBalance = isset($balance['list']) && !empty($balance['list']);
-                } else {
-                    // Binance and BingX return array directly or in 'list'
-                    $isValidBalance = (isset($balance['list']) && !empty($balance['list'])) || 
-                                     (is_array($balance) && !empty($balance));
-                }
-            }
             
             if ($isValidBalance) {
                 return response()->json([
@@ -470,6 +507,27 @@ class ExchangeController extends Controller
     {
         if ($exchange->user_id !== auth()->user()->getAccountOwner()->id) {
             abort(403, 'دسترسی غیرمجاز');
+        }
+
+        if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+            abort_unless(\App\Models\ExchangeAvailability::enabled($exchange->exchange_name), 404);
+            $rules = $exchange->exchange_name === 'lighter' ? [
+                'account_index' => ['required', 'regex:/^(0|[1-9][0-9]{0,18})$/'],
+                'key_index' => ['required', 'integer', 'between:0,254'],
+                'private_key' => ['nullable', 'regex:/^(0x)?(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{80})$/'],
+            ] : [
+                'wallet_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                'signer_address' => ['required', 'regex:/^0x[0-9a-fA-F]{40}$/'],
+                'private_key' => ['nullable', 'regex:/^(0x)?[0-9a-fA-F]{64}$/'],
+            ];
+            $validator = Validator::make($request->all(), $rules);
+            if ($validator->fails()) return back()->withErrors($validator)->withInput($request->except(['private_key', 'api_secret', 'demo_api_secret']));
+            $credentials = $validator->validated();
+            if (empty($credentials['private_key'])) $credentials['private_key'] = $exchange->dex_credentials['private_key'] ?? null;
+            if (! $credentials['private_key']) return back()->withErrors(['private_key' => 'کلید خصوصی API الزامی است.']);
+            $exchange->update(['dex_credentials' => $credentials, 'is_active' => false, 'is_default' => false,
+                'status' => 'pending', 'activation_requested_at' => now(), 'admin_notes' => null]);
+            return redirect()->route('exchanges.index')->with('success', 'درخواست ویرایش ثبت شد و در انتظار بررسی است.');
         }
 
         $validator = Validator::make($request->all(), [

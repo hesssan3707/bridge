@@ -132,16 +132,16 @@
         .info-btn:hover { opacity: 0.85; }
         .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 2s ease; }
         .modal-overlay.show { opacity: 1; visibility: visible; pointer-events: auto; }
-        .modal-card { background: rgba(255,255,255,0.98); color: #111827; width: 100%; max-width: 520px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); overflow: hidden; transform: translateY(6px); transition: transform 0.3s ease; }
+        .modal-card { background: #111827; color: #e2e8f0; border: 1px solid #475569; width: 100%; max-width: 520px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); overflow: hidden; transform: translateY(6px); transition: transform 0.3s ease; }
         .modal-overlay.show .modal-card { transform: translateY(0); }
-        .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #e5e7eb; }
-        .modal-header h3 { margin: 0; font-size: 1.1rem; color: #111827; }
-        .modal-close { background: transparent; border: none; cursor: pointer; font-size: 20px; color: #6b7280; }
+        .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #334155; }
+        .modal-header h3 { margin: 0; font-size: 1.1rem; color: #e2e8f0; }
+        .modal-close { background: transparent; border: none; cursor: pointer; font-size: 20px; color: #cbd5e1; }
         .modal-body { padding: 16px; text-align: right; direction: rtl; max-height: 65vh; overflow-y: auto; }
         .modal-body ul { margin: 0; padding-right: 18px; }
-        .modal-body li { margin: 8px 0; color: #374151; }
-        .modal-footer { padding: 14px 16px; border-top: 1px solid #e5e7eb; text-align: left; }
-        .modal-footer .btn-primary { background: #111827; color: white; border-radius: 8px; padding: 10px 14px; border: none; cursor: pointer; }
+        .modal-body li { margin: 8px 0; color: #e2e8f0; }
+        .modal-footer { padding: 14px 16px; border-top: 1px solid #334155; text-align: left; }
+        .modal-footer .btn-primary { background: linear-gradient(90deg, #007bff, #0056b3); color: white; border-radius: 8px; padding: 10px 14px; border: none; cursor: pointer; }
 
         /* Improve modal usability on short viewports */
         .modal-overlay { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }

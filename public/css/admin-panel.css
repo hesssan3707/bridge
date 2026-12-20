@@ -9,7 +9,7 @@ body.bg-admin {
         radial-gradient(ellipse at 94% 18%, rgba(14, 165, 233, .08), transparent 28%),
         var(--admin-canvas) !important;
     color: var(--admin-text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+    font-family: var(--site-font);
     font-size: 14px;
     line-height: 1.55;
 }
@@ -18,11 +18,6 @@ body.bg-admin *,
 body.bg-admin *::before,
 body.bg-admin *::after {
     box-sizing: border-box;
-}
-
-body.bg-admin .main-header {
-    background: rgba(8, 13, 24, .96);
-    border-bottom: 1px solid rgba(148, 163, 184, .14);
 }
 
 body.bg-admin main { max-width: 1240px; }

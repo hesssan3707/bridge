@@ -135,20 +135,6 @@
     .back-link:hover {
         text-decoration: underline;
     }
-    .warning-box {
-        border-radius: 8px;
-        padding: 15px;
-        margin-bottom: 20px;
-    }
-    .warning-box h4 {
-        margin: 0 0 10px 0;
-        color: #856404;
-    }
-    .warning-box ul {
-        margin: 0;
-        padding-right: 20px;
-        color: #856404;
-    }
     .current-info {
         border-radius: 8px;
         padding: 15px;
@@ -176,6 +162,28 @@
     }
     .password-toggle:hover {
         color: {{ $exchange->exchange_color }};
+    }
+    .form-card { padding: 28px; }
+    .exchange-header { margin: 0 0 22px; padding: 8px 0; }
+    .exchange-header h2 { margin: 0; }
+    .exchange-details-grid { gap: 12px; margin-bottom: 18px; }
+    .detail-item { background: rgba(255,255,255,.9); }
+    .detail-value { overflow-wrap: anywhere; }
+    .credential-section { margin-bottom: 20px; padding: 18px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(15,23,42,.28); }
+    .credential-section h3 { margin: 0 0 18px; color: #f1f5f9; font-size: 1rem; }
+    .credential-section .form-group:last-child { margin-bottom: 0; }
+    .form-card input:not([type=hidden]), .form-card textarea { border: 1px solid #ccc; background: #fff; color: #333; font-family: inherit; }
+    .form-card input:focus, .form-card textarea:focus { border-color: var(--primary-color); }
+    .form-card input::placeholder, .form-card textarea::placeholder { color: #64748b; opacity: 1; }
+    .form-card .invalid-feedback { color: #fecaca; }
+    .form-card .exchange-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+    .form-card .exchange-actions .btn { flex: 1 1 200px; width: auto; margin: 0; color: #f1f5f9; }
+    .form-card .exchange-hint { display: block; color: #cbd5e1; line-height: 1.7; }
+    .form-card .exchange-submit { background: linear-gradient(90deg, var(--primary-color), var(--primary-hover)); color: #fff; }
+    @media (max-width: 600px) {
+        .form-card { padding: 18px; }
+        .exchange-details-grid { grid-template-columns: 1fr; }
+        .credential-section { padding: 14px; }
     }
 </style>
 @endpush
@@ -240,12 +248,25 @@
             @csrf
             @method('PUT')
 
+            @if(in_array($exchange->exchange_name, ['lighter', 'aster'], true))
+                <p>پس از ویرایش، اتصال دوباره توسط مدیر بررسی می‌شود. فقط کلید خصوصی API را وارد کنید.</p>
+                @if($exchange->exchange_name === 'lighter')
+                    <div class="form-group"><label for="account_index">شناسه حساب Lighter</label><input id="account_index" name="account_index" value="{{ old('account_index', $exchange->dex_credentials['account_index'] ?? '') }}" required></div>
+                    <div class="form-group"><label for="key_index">شناسه کلید API</label><input id="key_index" name="key_index" value="{{ old('key_index', $exchange->dex_credentials['key_index'] ?? '') }}" required></div>
+                @else
+                    <div class="form-group"><label for="wallet_address">آدرس کیف پول اصلی Aster</label><input id="wallet_address" name="wallet_address" value="{{ old('wallet_address', $exchange->dex_credentials['wallet_address'] ?? '') }}" required></div>
+                    <div class="form-group"><label for="signer_address">آدرس کیف پول API</label><input id="signer_address" name="signer_address" value="{{ old('signer_address', $exchange->dex_credentials['signer_address'] ?? '') }}" required></div>
+                @endif
+                <div class="form-group"><label for="private_key">کلید خصوصی API جدید (در صورت تغییر)</label><input id="private_key" name="private_key" type="password" autocomplete="new-password"></div>
+            @else
             <div class="form-group" style="display:flex; align-items:center; justify-content:flex-start; gap:12px;">
                 <button type="button" id="open-api-help-edit" class="btn btn-glass btn-glass-muted is-active" style="padding:6px 10px;">
                     راهنمای دریافت API Key/Secret
                 </button>
             </div>
 
+            <div class="credential-section">
+            <h3>اطلاعات حساب واقعی</h3>
             <div class="form-group">
                 <label for="api_key">کلید API جدید (API Key):</label>
                 <input id="api_key" type="text" name="api_key" autocomplete="off" value="{{ old('api_key') }}" placeholder="کلید API جدید صرافی خود را وارد کنید">
@@ -278,11 +299,13 @@
                 @error('api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
             </div>
             @endif
+            </div>
 
             <!-- Demo Credentials Section -->
 
             @if($exchange->supportsDemo())
-            <div id="demo-credentials">
+            <div id="demo-credentials" class="credential-section">
+                <h3>اطلاعات حساب دمو</h3>
                 <div class="form-group">
                     <label for="demo_api_key">کلید API دمو (Demo API Key):</label>
                     <input id="demo_api_key" type="text" name="demo_api_key" autocomplete="off" value="{{ old('demo_api_key') }}"
@@ -314,7 +337,7 @@
                     <label for="demo_api_passphrase">API Passphrase دمو WEEX:</label>
                     <input id="demo_api_passphrase" type="password" name="demo_api_passphrase" autocomplete="new-password">
                     @error('demo_api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
-                    <small>دموی WEEX فقط برای فیوچرز در دسترس است.</small>
+                    <small class="exchange-hint">دموی WEEX فقط برای فیوچرز در دسترس است.</small>
                 </div>
                 @endif
             </div>
@@ -322,21 +345,19 @@
                 <small style="color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
             @endif
 
-            <div class="form-group" style="margin-bottom: 20px;">
-                <button type="button" onclick="testRealConnectionEdit()" class="btn btn-glass btn-glass-info is-active" id="test-real-btn-edit" style="margin-left: 10px;">
+            @endif
+            <div class="exchange-actions">
+                <button type="button" onclick="testRealConnectionEdit()" class="btn btn-glass" id="test-real-btn-edit">
                     <i class="fas fa-plug"></i> تست اتصال حساب واقعی
                 </button>
                 
                 @if($exchange->supportsDemo())
-                <button type="button" onclick="testDemoConnectionEdit()" class="btn btn-glass btn-glass-success is-active" id="test-demo-btn-edit" style="display: none;">
+                <button type="button" onclick="testDemoConnectionEdit()" class="btn btn-glass" id="test-demo-btn-edit" style="display: none;">
                     <i class="fas fa-vial"></i> تست اتصال حساب دمو
                 </button>
                 @endif
-                <div class="form-group" style="margin-top: 8px;">
-                    <small style="color:#6b7280;">این دکمه‌ها فقط تست اتصال هستند و درخواست ارسال نمی‌شود.</small>
-                </div>
+                <small class="exchange-hint">این دکمه‌ها فقط تست اتصال هستند و درخواست ارسال نمی‌شود.</small>
             </div>
-
             <div class="form-group">
                 <label for="reason">دلیل تغییر (اختیاری):</label>
                 <textarea id="reason" name="reason" rows="3"
@@ -348,7 +369,7 @@
                 @enderror
             </div>
 
-            <button type="submit" class="btn btn-glass btn-glass-primary is-active">
+            <button type="submit" class="btn exchange-submit">
                 ارسال درخواست به‌روزرسانی
             </button>
         </form>
@@ -401,11 +422,12 @@ function togglePassword(fieldId) {
 async function testRealConnectionEdit() {
     const btn = document.getElementById('test-real-btn-edit');
     const originalText = btn.textContent;
-    const apiKey = document.getElementById('api_key').value;
-    const apiSecret = document.getElementById('api_secret').value;
+    const apiKey = document.getElementById('api_key')?.value;
+    const apiSecret = document.getElementById('api_secret')?.value;
     const exchangeId = {{ $exchange->id }};
 
-    if (!apiKey || !apiSecret) {
+    const isDex = {{ in_array($exchange->exchange_name, ['lighter', 'aster'], true) ? 'true' : 'false' }};
+    if (!isDex && (!apiKey || !apiSecret)) {
         modernAlert('لطفاً ابتدا کلید API و کلید محرمانه را وارد کنید.', 'warning', 'اطلاعات ناقص');
         return;
     }
@@ -423,7 +445,12 @@ async function testRealConnectionEdit() {
             body: JSON.stringify({
                 api_key: apiKey,
                 api_secret: apiSecret,
-                api_passphrase: document.getElementById('api_passphrase')?.value
+                api_passphrase: document.getElementById('api_passphrase')?.value,
+                account_index: document.getElementById('account_index')?.value,
+                key_index: document.getElementById('key_index')?.value,
+                wallet_address: document.getElementById('wallet_address')?.value,
+                signer_address: document.getElementById('signer_address')?.value,
+                private_key: document.getElementById('private_key')?.value
             })
         });
 

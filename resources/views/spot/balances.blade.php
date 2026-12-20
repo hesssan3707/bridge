@@ -15,7 +15,6 @@
         box-shadow: 0 10px 30px rgba(0,0,0,0.25);
         animation: fadeIn 0.5s ease-out;
     }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
     h2 {
         text-align: center;
         margin-bottom: 25px;
@@ -27,7 +26,8 @@
         margin-bottom: 30px;
     }
     .summary-card {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: rgba(15,23,42,.28);
+        border: 1px solid rgba(255,255,255,.18);
         color: white;
         padding: 20px;
         border-radius: 12px;
@@ -51,8 +51,8 @@
         gap: 20px;
     }
     .balance-card {
-        background: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background: rgba(15,23,42,.28);
+        border: 1px solid rgba(255,255,255,.18);
         border-radius: 10px;
         padding: 20px;
         transition: transform 0.2s, box-shadow 0.2s;
@@ -67,17 +67,17 @@
         align-items: center;
         margin-bottom: 15px;
         padding-bottom: 10px;
-        border-bottom: 2px solid #e9ecef;
+        border-bottom: 1px solid rgba(255,255,255,.18);
     }
     .currency-name {
         font-size: 18px;
         font-weight: bold;
-        color: #333;
+        color: #f1f5f9;
     }
     .currency-icon {
         width: 30px;
         height: 30px;
-        background: var(--primary-color);
+        background: #334155;
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -97,7 +97,7 @@
     }
     .balance-item .label {
         font-size: 12px;
-        color: #6c757d;
+        color: #cbd5e1;
         margin-bottom: 5px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -105,18 +105,18 @@
     .balance-item .value {
         font-size: 16px;
         font-weight: bold;
-        color: #333;
+        color: #f1f5f9;
     }
     .balance-item .usd-value {
         font-size: 12px;
-        color: #28a745;
+        color: #cbd5e1;
         margin-top: 2px;
     }
 
     .no-balances {
         text-align: center;
         padding: 40px 20px;
-        color: #6c757d;
+        color: #cbd5e1;
     }
     .no-balances i {
         font-size: 48px;
@@ -134,21 +134,12 @@
     }
 
     .refresh-btn {
-        background: var(--primary-color);
-        color: white;
-        border: none;
         padding: 10px 20px;
-        border-radius: 8px;
         cursor: pointer;
         text-decoration: none;
         display: inline-block;
         margin-bottom: 20px;
         transition: background-color 0.3s;
-    }
-    .refresh-btn:hover {
-        background: var(--primary-hover);
-        color: white;
-        text-decoration: none;
     }
 
     @media screen and (max-width: 768px) {
@@ -180,7 +171,7 @@
     @endphp
 
     @if($hasExchangeAccess)
-        <a href="{{ route('spot.balances.view') }}" class="refresh-btn">🔄 بروزرسانی موجودی‌ها</a>
+        <a href="{{ route('spot.balances.view') }}" class="refresh-btn btn-glass btn-glass-primary is-active">🔄 بروزرسانی موجودی‌ها</a>
     @endif
 
     @if(isset($error))
@@ -193,11 +184,11 @@
         <div class="summary-cards">
             <div class="summary-card">
                 <h3>کل موجودی کیف پول</h3>
-                <p class="amount">${{ number_format($totalWalletBalance, 2) }}</p>
+                <p class="amount">{{ $totalWalletBalance === null ? '—' : '$'.number_format($totalWalletBalance, 2) }}</p>
             </div>
             <div class="summary-card">
                 <h3>کل ارزش کیف پول</h3>
-                <p class="amount">${{ number_format($totalEquity, 2) }}</p>
+                <p class="amount">{{ $totalEquity === null ? '—' : '$'.number_format($totalEquity, 2) }}</p>
             </div>
         </div>
 
@@ -223,7 +214,7 @@
 
                             <div class="balance-item">
                                 <div class="label">قابل انتقال</div>
-                                <div class="value">{{ number_format($balance['transferBalance'], 8) }}</div>
+                                <div class="value">{{ $balance['transferBalance'] === null ? '—' : number_format($balance['transferBalance'], 8) }}</div>
                             </div>
 
                             @if($balance['bonus'] > 0)

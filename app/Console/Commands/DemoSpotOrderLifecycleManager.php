@@ -99,13 +99,6 @@ class DemoSpotOrderLifecycleManager extends Command
                 $userExchange->demo_api_passphrase
             );
 
-            // Test connection by trying to get account info
-            try {
-                $exchangeService->getAccountInfo();
-            } catch (Exception $e) {
-                $this->warn("صرافی {$userExchange->exchange_name} (دمو) برای کاربر {$user->email} در دسترس نیست: " . $e->getMessage());
-                return;
-            }
 
             // Sync spot orders for this exchange
             $this->syncSpotOrdersForExchange($exchangeService, $user, $userExchange);
@@ -146,8 +139,8 @@ class DemoSpotOrderLifecycleManager extends Command
                 // Update order status based on exchange response (mapped to model statuses)
                 $newStatus = $this->mapExchangeStatus($normalized['status'] ?? null);
                 
-                if ($order->status !== $newStatus) {
-                    $order->status = $newStatus;
+                {
+                    if ($newStatus !== null) $order->status = $newStatus;
                     
                     // Update executed quantity if available
                     if (isset($normalized['filled'])) {
@@ -171,14 +164,10 @@ class DemoSpotOrderLifecycleManager extends Command
                 }
 
             } catch (Exception $e) {
-                // Order might be deleted/expired on exchange
-                if (strpos($e->getMessage(), 'not found') !== false || 
-                    strpos($e->getMessage(), 'does not exist') !== false) {
-                    // Align with enum values: mark as cancelled when missing on exchange
-                    $order->status = 'cancelled';
-                    $order->save();
-                    $this->info("سفارش نقدی دمو {$order->order_id} به عنوان کنسل‌شده علامت‌گذاری شد");
-                }
+                \Illuminate\Support\Facades\Log::warning('Spot order synchronization failed', [
+                    'order_id' => $order->id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }
@@ -197,6 +186,9 @@ class DemoSpotOrderLifecycleManager extends Command
                 return 'New';
             case 'FILLED':
                 return 'Filled';
+            case 'PARTIALLYFILLED':
+            case 'PARTIALLY_FILLED':
+                return 'PartiallyFilled';
             case 'CANCELED':
             case 'CANCELLED':
                 // Enum uses lowercase 'cancelled'
@@ -205,7 +197,7 @@ class DemoSpotOrderLifecycleManager extends Command
                 // No 'Expired' in enum; treat as cancelled
                 return 'cancelled';
             default:
-                return 'New';
+                return null;
         }
     }
 
@@ -229,7 +221,7 @@ class DemoSpotOrderLifecycleManager extends Command
                     return $exchangeService->getSpotOrder($orderId);
                 case 'binance':
                     // Use dedicated Binance spot service due to interface differences
-                    $spotService = new \App\Services\Exchanges\BinanceSpotApiService($userExchange->is_demo_active);
+                    $spotService = new \App\Services\Exchanges\BinanceSpotApiService(true);
                     $spotService->setCredentials($userExchange->demo_api_key ?? '', $userExchange->demo_api_secret ?? '');
                     return $spotService->getSpotOrderWithSymbol($orderId, $symbol);
                 default:

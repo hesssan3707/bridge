@@ -99,73 +99,6 @@
         color: #ffffff;
         height: 32px;
     }
-    input {
-        width: 100%;
-        padding: 12px;
-        border: 1px solid #ccc;
-        border-radius: 8px;
-        font-size: 14px;
-        box-sizing: border-box;
-        transition: border-color 0.3s, box-shadow 0.3s;
-    }
-    input:focus {
-        border-color: var(--primary-color);
-        box-shadow: 0 0 8px rgba(0,123,255,0.25);
-        outline: none;
-    }
-    input[type=number] {
-        direction: ltr;
-        text-align: left;
-    }
-    select {
-        width: 100%;
-        padding: 12px;
-        border: 1px solid #ddd;
-        border-radius: 5px;
-        font-size: 16px;
-        background-color: white;
-        color: #333;
-    }
-    select:focus {
-        border-color: var(--primary-color);
-        outline: none;
-    }
-    .submit-form-button {
-        width: 100%;
-        padding: 14px;
-        background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
-        color: white;
-        border: none;
-        border-radius: 8px;
-        font-size: 16px;
-        font-weight: bold;
-        margin-top: 20px;
-        cursor: pointer;
-        transition: opacity 0.3s;
-    }
-    .submit-form-button:hover {
-        opacity: 0.9;
-    }
-    .alert {
-        padding: 15px;
-        margin-bottom: 20px;
-        border-radius: 8px;
-        text-align: center;
-        font-size: 16px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
-    .alert-success {
-        background-color: #d1e7dd;
-        color: #0f5132;
-    }
-    .alert-danger {
-        background-color: #f8d7da;
-        color: #721c24;
-    }
-    .alert-warning {
-        background-color: #fff3cd;
-        color: #856404;
-    }
     .invalid-feedback { color: #f00; font-size: 14px; margin-top: 5px; display: block; }
 
     .form-row {
@@ -181,6 +114,16 @@
         .form-row {
             gap: 10px;
         }
+        .form-container, .market-chart-container {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+        }
+        .form-row > .form-group { min-width: 0; }
+        .market-chart-toolbar { gap: 6px; }
+        .market-chart-timeframes { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+        .market-chart-timeframes button { flex: 0 0 auto; }
+        #market-candlestick-chart { height: 240px; box-sizing: border-box; }
         .container {
             padding: 10px;
         }
@@ -236,9 +179,9 @@
     .goals-modal {
         width: 100%;
         max-width: 420px;
-        background: radial-gradient(circle at top, rgba(59,130,246,0.16), rgba(15,23,42,0.96));
-        border-radius: 18px;
-        border: 1px solid rgba(148,163,184,0.35);
+        background: var(--modal-bg);
+        border-radius: 14px;
+        border: 1px solid var(--modal-border);
         box-shadow:
             0 22px 60px rgba(15,23,42,0.7),
             0 0 0 1px rgba(15,23,42,0.8);
@@ -334,7 +277,7 @@
     .goals-progress-footer {
         margin-top: 6px;
         font-size: 11px;
-        color: #6b7280;
+        color: #cbd5e1;
         display: flex;
         justify-content: space-between;
     }
@@ -351,9 +294,6 @@
             max-width: 100%;
             padding-inline: 16px;
         }
-        #market-candlestick-chart {
-            height: 320px;
-        }
     }
     @keyframes goalsFadeIn {
         from { opacity: 0; }
@@ -364,7 +304,7 @@
 
 @section('content')
 <div class="page-container">
-    <div class="form-container">
+    <div class="form-container order-form-container">
         <div class="glass-card container">
     <div class="goals-header">
         @if(isset($user) && $user->future_strict_mode && $selectedMarket)
@@ -734,12 +674,12 @@
         localization: { locale: 'en-US' }
     });
     const candleSeries = chart.addCandlestickSeries({
-        upColor: '#22c55e',
-        downColor: '#ef4444',
-        borderUpColor: '#22c55e',
-        borderDownColor: '#ef4444',
-        wickUpColor: '#22c55e',
-        wickDownColor: '#ef4444'
+        upColor: '#26a69a',
+        downColor: '#ef5350',
+        borderUpColor: '#26a69a',
+        borderDownColor: '#ef5350',
+        wickUpColor: '#26a69a',
+        wickDownColor: '#ef5350'
     });
 
     function currentSymbol() {
@@ -919,11 +859,11 @@
 
     if (typeof ResizeObserver !== 'undefined') {
         new ResizeObserver(function (entries) {
-            if (entries[0]) chart.applyOptions({ width: entries[0].contentRect.width });
+            if (entries[0]) chart.applyOptions({ width: entries[0].contentRect.width, height: entries[0].contentRect.height });
         }).observe(chartElement);
     } else {
         window.addEventListener('resize', function () {
-            chart.applyOptions({ width: chartElement.clientWidth });
+            chart.applyOptions({ width: chartElement.clientWidth, height: chartElement.clientHeight });
         });
     }
 

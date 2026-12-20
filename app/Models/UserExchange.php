@@ -15,6 +15,7 @@ class UserExchange extends Model
 
     protected $fillable = [
         'user_id',
+        'dex_credentials',
         'exchange_name',
         'maker_fee',
         'taker_fee',
@@ -50,6 +51,7 @@ class UserExchange extends Model
     ];
 
     protected $casts = [
+        'dex_credentials' => 'encrypted:array',
         'is_active' => 'boolean',
         'is_default' => 'boolean',
         'is_demo_active' => 'boolean',
@@ -91,6 +93,7 @@ class UserExchange extends Model
     }
 
     protected $hidden = [
+        'dex_credentials',
         'api_key',
         'api_secret',
         'api_passphrase',
@@ -101,6 +104,18 @@ class UserExchange extends Model
 
     // Exchange configurations
     public static $exchanges = [
+        'lighter' => [
+            'name' => 'Lighter', 'display_name' => 'Lighter', 'short_name' => 'Lighter', 'color' => '#2463eb', 'color_rgb' => '36, 99, 235',
+            'logo' => '/images/exchanges/default.png', 'api_url' => 'https://mainnet.zklighter.elliot.ai', 'website' => 'https://lighter.xyz',
+            'docs_url' => 'https://docs.lighter.xyz', 'supported_features' => [], 'api_rate_limit' => 60, 'min_order_size' => 0,
+            'supported_symbols' => [], 'demo_supported' => false, 'description' => 'Lighter decentralized exchange',
+        ],
+        'aster' => [
+            'name' => 'Aster', 'display_name' => 'Aster', 'short_name' => 'Aster', 'color' => '#7557d5', 'color_rgb' => '117, 87, 213',
+            'logo' => '/images/exchanges/default.png', 'api_url' => 'https://fapi.asterdex.com', 'website' => 'https://www.asterdex.com',
+            'docs_url' => 'https://github.com/asterdex/api-docs', 'supported_features' => [], 'api_rate_limit' => 60, 'min_order_size' => 0,
+            'supported_symbols' => [], 'demo_supported' => false, 'description' => 'Aster decentralized exchange',
+        ],
         'bybit' => [
             'name' => 'Bybit',
             'display_name' => 'Bybit Exchange',
@@ -421,7 +436,7 @@ class UserExchange extends Model
     /**
      * Methods
      */
-    public function activate($adminId, $notes = null)
+    public function activate($adminId, $notes = null, bool $makeDefault = true)
     {
         // If this is being set as default, unset other defaults for this user
         if ($this->is_default) {
@@ -431,7 +446,7 @@ class UserExchange extends Model
         }
 
         // If this is the user's first exchange, make it default
-        if (!self::where('user_id', $this->user_id)->where('is_active', true)->exists()) {
+        if ($makeDefault && !self::where('user_id', $this->user_id)->where('is_active', true)->exists()) {
             $this->is_default = true;
         }
 
@@ -495,7 +510,7 @@ class UserExchange extends Model
         }
 
         // Unset other defaults for this user
-        self::where('user_id', $this->user_id)
+        self::withoutGlobalScope('available')->where('user_id', $this->user_id)
             ->where('id', '!=', $this->id)
             ->update(['is_default' => false]);
 
@@ -526,7 +541,8 @@ class UserExchange extends Model
      */
     public static function getAvailableExchanges()
     {
-        return array_diff_key(self::$exchanges, array_flip(\Illuminate\Support\Facades\DB::table('disabled_exchanges')->pluck('name')->all()));
+        $disabled = \Illuminate\Support\Facades\DB::table('disabled_exchanges')->pluck('name')->map(fn ($name) => str_starts_with($name, 'dex:') ? substr($name, 4) : $name)->all();
+        return array_diff_key(self::$exchanges, array_flip($disabled));
     }
 
     protected static function booted(): void
@@ -869,6 +885,9 @@ class UserExchange extends Model
      */
     public function hasRealCredentials()
     {
+        if (in_array($this->exchange_name, ['lighter', 'aster'], true)) {
+            return !empty($this->dex_credentials['private_key']);
+        }
         return !empty($this->api_key) && !empty($this->api_secret)
             && ($this->exchange_name !== 'weex' || !empty($this->api_passphrase));
     }

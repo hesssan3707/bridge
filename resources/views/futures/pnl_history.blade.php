@@ -16,25 +16,6 @@
 
     /* Old mobile redirect buttons removed; using compact tabs partial instead */
 
-    .table-responsive {
-        overflow-x: auto;
-    }
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 20px;
-    }
-    th, td {
-        padding: 12px 15px;
-        border: 1px solid rgba(222, 226, 230, 0.05);
-        text-align: right;
-    }
-    thead {
-        background-color: rgba(253, 253, 253, 0.05);
-    }
-    tbody tr:nth-of-type(odd) {
-        background-color: rgba(249, 249, 249, 0.2);
-    }
     .pnl-row { transition: background-color 0.2s ease; cursor: pointer; }
     .pnl-row:hover { background-color: rgba(0, 123, 255, 0.08); }
     .row-highlight { background-color: rgba(0, 123, 255, 0.18) !important; box-shadow: inset 0 0 0 2px rgba(0,123,255,0.35); }
@@ -226,8 +207,8 @@
         'resetUrl' => route('futures.pnl_history')
     ])
 
-    <div class="table-responsive">
-        <table>
+    <div class="table-responsive trade-table-wrap">
+        <table class="trade-table">
             <thead>
                 <tr>
                     <th>نماد</th>

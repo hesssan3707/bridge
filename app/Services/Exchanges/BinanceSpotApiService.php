@@ -101,19 +101,43 @@ class BinanceSpotApiService implements ExchangeApiServiceInterface
         $info = $this->sendRequestWithoutCredentials('get', '/api/v3/exchangeInfo');
         $symbols = collect($info['symbols']);
 
-        // Filter only TRADING status symbols
-        $symbols = $symbols->where('status', 'TRADING');
+        $symbols = $symbols->filter(fn ($instrument) => ($instrument['status'] ?? null) === 'TRADING'
+            && ($instrument['isSpotTradingAllowed'] ?? false));
 
         if ($symbol) {
             $symbols = $symbols->where('symbol', $symbol);
         }
 
-        return ['list' => $symbols->values()->all()];
+        return ['list' => $symbols->map(function ($instrument) {
+            $filters = collect($instrument['filters'] ?? [])->keyBy('filterType');
+            return [
+                'symbol' => $instrument['symbol'],
+                'status' => 'Trading',
+                'baseCoin' => $instrument['baseAsset'],
+                'quoteCoin' => $instrument['quoteAsset'],
+                'lotSizeFilter' => [
+                    'qtyStep' => $filters->get('LOT_SIZE')['stepSize'] ?? null,
+                    'minOrderQty' => $filters->get('LOT_SIZE')['minQty'] ?? null,
+                ],
+                'priceFilter' => ['tickSize' => $filters->get('PRICE_FILTER')['tickSize'] ?? null],
+            ];
+        })->values()->all()];
     }
 
     public function createSpotOrder(array $orderData): array
     {
-        return $this->sendRequest('post', '/api/v3/order', $orderData, true);
+        $parameters = [
+            'symbol' => $orderData['symbol'],
+            'side' => strtoupper($orderData['side']),
+            'type' => strtoupper($orderData['orderType']),
+            'quantity' => $orderData['qty'],
+            'newClientOrderId' => $orderData['orderLinkId'],
+        ];
+        if ($parameters['type'] === 'LIMIT') {
+            $parameters['price'] = $orderData['price'];
+            $parameters['timeInForce'] = $orderData['timeInForce'] ?? 'GTC';
+        }
+        return $this->sendRequest('post', '/api/v3/order', $parameters, true);
     }
 
     public function getSpotOrder(string $orderId): array
@@ -160,7 +184,12 @@ class BinanceSpotApiService implements ExchangeApiServiceInterface
     public function getSpotAccountBalance(): array
     {
         $accountInfo = $this->sendRequest('get', '/api/v3/account');
-        return $accountInfo['balances'] ?? [];
+        $coins = array_map(fn ($balance) => [
+            'coin' => $balance['asset'],
+            'walletBalance' => (string) ((float) $balance['free'] + (float) $balance['locked']),
+            'transferBalance' => $balance['free'],
+        ], $accountInfo['balances'] ?? []);
+        return ['list' => [['coin' => $coins]]];
     }
 
     public function getSpotTickerInfo(string $symbol): array
@@ -227,7 +256,7 @@ class BinanceSpotApiService implements ExchangeApiServiceInterface
         throw new \Exception('این سرویس فقط برای معاملات نقدی است. برای معاملات آتی از BinanceApiService استفاده کنید.');
     }
 
-    public function getOrderHistory(string $symbol = null, int $limit = 50): array
+    public function getOrderHistory(string $symbol = null, int $limit = 50, ?int $startTime = null): array
     {
         throw new \Exception('این سرویس فقط برای معاملات نقدی است. برای معاملات آتی از BinanceApiService استفاده کنید.');
     }
@@ -358,5 +387,20 @@ class BinanceSpotApiService implements ExchangeApiServiceInterface
             'hedgeMode' => false,
             'details' => $accountInfo
         ];
+    }
+
+    public function amendOrder(array $params): array
+    {
+        throw new \BadMethodCallException('Futures operation is unavailable in the spot service.');
+    }
+
+    public function getMaxLeverage(string $symbol): int
+    {
+        throw new \BadMethodCallException('Futures operation is unavailable in the spot service.');
+    }
+
+    public function setLeverage(string $symbol, int $leverage): array
+    {
+        throw new \BadMethodCallException('Futures operation is unavailable in the spot service.');
     }
 }

@@ -17,7 +17,6 @@
         margin: 0 auto;
         animation: fadeIn 0.5s ease-out;
     }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
     h2 {
         text-align: center;
         margin-bottom: 25px;
@@ -25,26 +24,31 @@
     .form-group {
         margin-bottom: 20px;
     }
+    #spotOrderForm { color: #f1f5f9; line-height: 1.7; }
     label {
         display: block;
         margin-bottom: 8px;
-        font-weight: bold;
+        font-weight: 400;
         color: #ffffff;
+        font-size: 14px;
     }
     .form-control {
         width: 100%;
-        padding: 12px 15px;
-        border: 2px solid #dee2e6;
+        padding: 12px;
+        border: 1px solid #ccc;
         border-radius: 8px;
-        font-size: 16px;
+        font-size: 14px;
+        color: #333;
+        background: #fff;
         transition: border-color 0.3s, box-shadow 0.3s;
         box-sizing: border-box;
     }
     .form-control:focus {
         outline: none;
         border-color: var(--primary-color);
-        box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+        box-shadow: 0 0 8px rgba(0, 123, 255, 0.25);
     }
+    .form-control::placeholder { color: #64748b; opacity: 1; }
     select.form-control {
         cursor: pointer;
     }
@@ -54,7 +58,7 @@
         gap: 15px;
     }
     .submit-btn {
-        background: var(--primary-color);
+        background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
         color: white;
         padding: 15px 30px;
         border: none;
@@ -67,7 +71,7 @@
         margin-top: 10px;
     }
     .submit-btn:hover {
-        background: var(--primary-hover);
+        opacity: .9;
         transform: translateY(-1px);
     }
     .submit-btn:disabled {
@@ -167,26 +171,37 @@
 
     .search-input {
         width: 100%;
-        padding: 12px 15px;
-        border: 2px solid #dee2e6;
+        padding: 12px;
+        border: 1px solid #ccc;
         border-radius: 8px;
-        font-size: 16px;
+        font-size: 14px;
+        font-family: inherit;
+        color: #333;
         background: white;
         cursor: pointer;
         display: flex;
         justify-content: space-between;
         align-items: center;
+        text-align: right;
     }
 
-    .search-input:focus {
+    .search-input:focus-visible, .search-input[aria-expanded="true"] {
         outline: none;
         border-color: var(--primary-color);
-        box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+        box-shadow: 0 0 8px rgba(0, 123, 255, 0.25);
     }
 
     .dropdown-arrow {
         transition: transform 0.3s;
         color: #6c757d;
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
     }
 
     .dropdown-arrow.rotated {
@@ -195,13 +210,13 @@
 
     ._dropdown-list {
         position: absolute;
-        top: 100%;
+        top: calc(100% + 6px);
         left: 0;
         right: 0;
         background: white;
-        border: 2px solid #dee2e6;
-        border-top: none;
-        border-radius: 0 0 8px 8px;
+        border: 1px solid #d8dee7;
+        border-radius: 8px;
+        box-shadow: 0 12px 28px rgba(15,23,42,.22);
         max-height: 300px;
         overflow-y: auto;
         z-index: 1000;
@@ -211,6 +226,8 @@
     ._dropdown-list.active {
         display: block;
     }
+    .dropdown-search { width: 100%; box-sizing: border-box; padding: 12px; border: 0; border-bottom: 1px solid #e2e8f0; outline: none; font: inherit; font-size: 14px; color: #333; background: #fff; }
+    .dropdown-section-header { padding: 8px 12px; background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 600; }
 
     .dropdown-item {
         padding: 10px 15px;
@@ -227,18 +244,18 @@
     }
 
     .dropdown-item.selected {
-        background-color: var(--primary-color);
-        color: white;
+        background-color: #e7f1ff;
+        color: #174a80;
     }
 
     .dropdown-item.favorite {
-        background-color: #fff3cd;
-        border-left: 4px solid #ffc107;
+        background-color: #f8fafc;
     }
 
     .dropdown-item.favorite:hover {
-        background-color: #ffeaa7;
+        background-color: #e7f1ff;
     }
+    .dropdown-item.favorite.selected { background-color: #e7f1ff; }
 
     .favorite-star {
         color: #ffc107;
@@ -307,20 +324,19 @@
             @csrf
 
         <div class="form-group">
-            <label for="symbol">جفت ارز</label>
+            <label for="symbolSearchInput">جفت ارز</label>
             <div class="search-dropdown">
-                <div class="search-input form-control" id="symbolSearchInput" onclick="toggleDropdown()">
+                <button type="button" class="search-input form-control" id="symbolSearchInput" onclick="toggleDropdown()" aria-expanded="false" aria-controls="symbolDropdown">
                     <span id="selectedSymbolText">انتخاب جفت ارز</span>
-                    <span class="dropdown-arrow" id="dropdownArrow">▼</span>
-                </div>
+                    <svg class="dropdown-arrow" id="dropdownArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
                 <div class="_dropdown-list" id="symbolDropdown">
-                    <input type="text" id="searchBox" placeholder="جستجو در جفت‌های ارز..."
-                           style="width: 100%; padding: 8px; border: none; border-bottom: 1px solid rgba(238, 238, 238, 0.25); outline: none;"
+                    <input type="text" id="searchBox" class="dropdown-search" placeholder="جستجو در جفت‌های ارز..."
                            oninput="filterSymbols()" onkeydown="handleKeyNavigation(event)">
 
                     @if($hasActiveExchange)
                         @if(!empty($favoriteMarkets))
-                            <div class="dropdown-section-header" style="padding: 8px 15px; background: #f8f9fa; font-weight: bold; color: #495057; font-size: 12px;">
+                            <div class="dropdown-section-header">
                                 جفت‌های محبوب ⭐
                             </div>
                             @foreach($favoriteMarkets as $pair)
@@ -334,7 +350,7 @@
                             @endforeach
 
                             @if(!empty($tradingPairs))
-                                <div class="dropdown-section-header" style="padding: 8px 15px; background: #f8f9fa; font-weight: bold; color: #495057; font-size: 12px;">
+                                <div class="dropdown-section-header">
                                     سایر جفت‌های ارز
                                 </div>
                             @endif
@@ -381,7 +397,9 @@
             <div class="form-group">
                 <label for="orderType">نوع سفارش</label>
                 <select name="orderType" id="orderType" class="form-control" required onchange="togglePriceField()">
+                    @if(($dexProvider ?? null) !== 'lighter')
                     <option value="Market" {{ old('orderType') == 'Market' ? 'selected' : '' }}>بازار (Market)</option>
+                    @endif
                     <option value="Limit" {{ old('orderType') == 'Limit' ? 'selected' : '' }}>محدود (Limit)</option>
                 </select>
             </div>
@@ -390,8 +408,12 @@
                 <label for="timeInForce">مدت اعتبار</label>
                 <select name="timeInForce" id="timeInForce" class="form-control">
                     <option value="GTC" {{ old('timeInForce') == 'GTC' ? 'selected' : '' }}>GTC (تا لغو)</option>
+                    @if(($dexProvider ?? null) !== 'lighter')
                     <option value="IOC" {{ old('timeInForce') == 'IOC' ? 'selected' : '' }}>IOC (فوری یا لغو)</option>
+                    @endif
+                    @if(!isset($dexProvider))
                     <option value="FOK" {{ old('timeInForce') == 'FOK' ? 'selected' : '' }}>FOK (کامل یا لغو)</option>
+                    @endif
                 </select>
             </div>
         </div>
@@ -477,13 +499,16 @@ function toggleDropdown() {
     const dropdown = document.getElementById('symbolDropdown');
     const arrow = document.getElementById('dropdownArrow');
     const searchBox = document.getElementById('searchBox');
+    const trigger = document.getElementById('symbolSearchInput');
 
     if (dropdown.classList.contains('active')) {
         dropdown.classList.remove('active');
         arrow.classList.remove('rotated');
+        trigger.setAttribute('aria-expanded', 'false');
     } else {
         dropdown.classList.add('active');
         arrow.classList.add('rotated');
+        trigger.setAttribute('aria-expanded', 'true');
         searchBox.focus();
         searchBox.value = '';
         filterSymbols();
@@ -498,6 +523,7 @@ function selectSymbol(symbol, baseCoin, quoteCoin) {
     const arrow = document.getElementById('dropdownArrow');
     dropdown.classList.remove('active');
     arrow.classList.remove('rotated');
+    document.getElementById('symbolSearchInput').setAttribute('aria-expanded', 'false');
 
     // Remove previous selections
     document.querySelectorAll('.dropdown-item').forEach(item => {
@@ -564,6 +590,12 @@ function filterSymbols() {
 }
 
 function handleKeyNavigation(event) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        toggleDropdown();
+        document.getElementById('symbolSearchInput').focus();
+        return;
+    }
     if (filteredSymbols.length === 0) return;
 
     switch(event.key) {
@@ -586,9 +618,6 @@ function handleKeyNavigation(event) {
                 const quoteCoin = item.getAttribute('data-quote');
                 selectSymbol(symbol, baseCoin, quoteCoin);
             }
-            break;
-        case 'Escape':
-            toggleDropdown();
             break;
     }
 }
@@ -614,6 +643,7 @@ document.addEventListener('click', function(event) {
         const arrow = document.getElementById('dropdownArrow');
         dropdown.classList.remove('active');
         arrow.classList.remove('rotated');
+        document.getElementById('symbolSearchInput').setAttribute('aria-expanded', 'false');
     }
 });
 

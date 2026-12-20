@@ -66,7 +66,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     z-index: 10000;
@@ -91,8 +91,10 @@
 }
 
 .ticket-modal-content {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(240, 240, 250, 0.95));
-    border-radius: 20px;
+    background: var(--modal-bg, #111827);
+    color: var(--modal-text, #e2e8f0);
+    border: 1px solid var(--modal-border, #475569);
+    border-radius: 14px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     overflow: hidden;
     transform: scale(0.9) translateY(30px);
@@ -105,18 +107,18 @@
 
 .ticket-modal-header {
     padding: 25px 30px;
-    background: linear-gradient(135deg, #667eea, #764ba2);
+    background: transparent;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 3px solid rgba(255, 255, 255, 0.2);
+    border-bottom: 1px solid #334155;
 }
 
 .ticket-modal-title {
     display: flex;
     align-items: center;
     gap: 12px;
-    color: white;
+    color: var(--modal-text, #e2e8f0);
 }
 
 .ticket-modal-title i {
@@ -127,15 +129,14 @@
     margin: 0;
     font-size: 1.4em;
     font-weight: 700;
-    color: white;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    color: var(--modal-text, #e2e8f0);
 }
 
 .ticket-modal-close {
-    background: rgba(255, 255, 255, 0.2);
+    background: transparent;
     border: none;
     font-size: 1.2em;
-    color: white;
+    color: var(--modal-muted, #cbd5e1);
     cursor: pointer;
     padding: 8px 12px;
     border-radius: 50%;
@@ -148,50 +149,49 @@
 }
 
 .ticket-modal-close:hover {
-    background: rgba(255, 255, 255, 0.3);
-    transform: rotate(90deg);
+    background: #334155;
 }
 
 .ticket-modal-body {
     padding: 30px;
 }
 
-.form-group {
+.ticket-modal-content .form-group {
     margin-bottom: 25px;
 }
 
-.form-label {
+.ticket-modal-content .form-label {
     display: block;
     margin-bottom: 10px;
     font-weight: 600;
-    color: #333;
+    color: var(--modal-text, #e2e8f0);
     font-size: 0.95em;
 }
 
-.form-control {
+.ticket-modal-content .form-control {
     width: 100%;
     max-width: 100%;
-    padding: 12px 16px;
-    border: 2px solid #e0e0e0;
-    border-radius: 12px;
-    font-size: 1em;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 14px;
     transition: all 0.3s;
     background: white;
     color: #333;
     box-sizing: border-box;
 }
 
-.form-control:focus {
-    border-color: #667eea;
+.ticket-modal-content .form-control:focus {
+    border-color: var(--primary-color);
     outline: none;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 0 8px rgba(0,123,255,.25);
 }
 
-.form-control::placeholder {
-    color: #aaa;
+.ticket-modal-content .form-control::placeholder {
+    color: #64748b;
 }
 
-textarea.form-control {
+.ticket-modal-content textarea.form-control {
     resize: vertical;
     min-height: 120px;
     font-family: inherit;
@@ -200,7 +200,7 @@ textarea.form-control {
 .ticket-type-selector {
     display: flex;
     gap: 12px;
-    background: #f5f5f7;
+    background: #1e293b;
     padding: 6px;
     border-radius: 12px;
 }
@@ -225,11 +225,11 @@ textarea.form-control {
 }
 
 .type-option:hover {
-    background: rgba(102, 126, 234, 0.08);
+    background: rgba(0, 123, 255, 0.08);
 }
 
 .type-option.active {
-    background: white;
+    background: #334155;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
@@ -237,34 +237,34 @@ textarea.form-control {
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: #e8e8ea;
+    background: #475569;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #666;
+    color: #e2e8f0;
     font-size: 1.3em;
     transition: all 0.2s;
 }
 
 .type-option.active .type-icon {
-    background: linear-gradient(135deg, #667eea, #764ba2);
+    background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
     color: white;
 }
 
 .type-text {
     font-weight: 600;
-    color: #666;
+    color: #cbd5e1;
     font-size: 0.9em;
 }
 
 .type-option.active .type-text {
-    color: #333;
+    color: #fff;
 }
 
 .btn-submit {
     width: 100%;
     padding: 16px;
-    background: linear-gradient(135deg, #667eea, #764ba2);
+    background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
     color: white;
     border: none;
     border-radius: 12px;
@@ -272,7 +272,7 @@ textarea.form-control {
     font-weight: 700;
     cursor: pointer;
     transition: all 0.3s;
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+    box-shadow: 0 4px 15px rgba(0, 123, 255, 0.2);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -281,7 +281,7 @@ textarea.form-control {
 
 .btn-submit:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 6px 20px rgba(0, 123, 255, 0.3);
 }
 
 .btn-submit:disabled {

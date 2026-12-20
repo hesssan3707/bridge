@@ -16,7 +16,7 @@ class BybitCandles
         $bar = $event['bar'];
         $market = $event['symbol'];
         $exchange = $event['exchange'] ?? 'bybit';
-        if (!in_array($exchange, ['bybit', 'weex'], true)) return;
+        if (!in_array($exchange, ['bybit', 'weex', 'aster', 'lighter'], true)) return;
         $key = $exchange . ':' . $market;
         $minute = intdiv((int) $bar['start'], 1000);
         $current = intdiv(time(), 60) * 60;
@@ -33,7 +33,7 @@ class BybitCandles
         }
         DB::transaction(function () use ($market, $minute, $bar, $exchange) {
             if (!ManagedMarket::where('symbol', $market)->where('is_active', true)->lockForUpdate()->first()
-                || DB::table('disabled_exchanges')->where('name', $exchange)->exists() || time() >= $minute + 60) {
+                || DB::table('disabled_exchanges')->where('name', in_array($exchange, ['aster', 'lighter'], true) ? 'dex:'.$exchange : $exchange)->exists() || time() >= $minute + 60) {
                 return;
             }
             foreach (self::DURATIONS as $frame => $seconds) {

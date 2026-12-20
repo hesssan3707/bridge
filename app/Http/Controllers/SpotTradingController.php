@@ -18,13 +18,23 @@ class SpotTradingController extends Controller
     /**
      * Get the exchange service for the authenticated user
      */
-    private function getExchangeService(): ExchangeApiServiceInterface
+    private function getExchangeService(): ExchangeApiServiceInterface|\App\Services\DecentralizedExchanges\Trading\DexSpotTradingService
     {
         if (!auth()->check()) {
             throw new \Exception('User not authenticated');
         }
 
         try {
+            $current = auth()->user()->getCurrentExchange();
+            if ($current && $current->is_active && in_array($current->exchange_name, ['aster', 'lighter'], true)) {
+                return new \App\Services\DecentralizedExchanges\Trading\DexSpotTradingService($current);
+            }
+            if ($current && $current->exchange_name === 'binance') {
+                $credentials = $current->getCurrentApiCredentials();
+                $service = new \App\Services\Exchanges\BinanceSpotApiService($credentials['is_demo']);
+                $service->setCredentials($credentials['api_key'], $credentials['api_secret']);
+                return $service;
+            }
             return ExchangeFactory::createForUser(auth()->id());
         } catch (\Exception $e) {
             throw new \Exception('لطفاً ابتدا در صفحه پروفایل، صرافی مورد نظر خود را فعال کنید.');
@@ -171,6 +181,7 @@ class SpotTradingController extends Controller
             'hasActiveExchange' => $exchangeStatus['hasActiveExchange'],
             'exchangeMessage' => $exchangeStatus['message'],
             'filterSymbols' => $symbolOptions,
+            'currentExchange' => $currentExchange,
         ]);
     }
 
@@ -196,6 +207,13 @@ class SpotTradingController extends Controller
         try {
             // Get user's active exchange service
             $exchangeService = $this->getExchangeService();
+            if ($exchangeService instanceof \App\Services\DecentralizedExchanges\Trading\DexSpotTradingService) {
+                return view('spot.balances', [
+                    'balances' => app(\App\Services\DecentralizedExchanges\Trading\DexSpotBalance::class)->read(auth()->user()->getCurrentExchange()),
+                    'totalEquity' => null, 'totalWalletBalance' => null,
+                    'hasActiveExchange' => true, 'exchangeMessage' => null, 'error' => null,
+                ]);
+            }
             
             $balanceData = $exchangeService->getSpotAccountBalance();
             
@@ -273,6 +291,14 @@ class SpotTradingController extends Controller
         try {
             // Get user's active exchange service
             $exchangeService = $this->getExchangeService();
+            if ($exchangeService instanceof \App\Services\DecentralizedExchanges\Trading\DexSpotTradingService) {
+                $tradingPairs = $exchangeService->markets();
+                return view('spot.create_order', [
+                    'tradingPairs' => $tradingPairs, 'favoriteMarkets' => $this->getFavoriteMarkets($tradingPairs),
+                    'hasActiveExchange' => true, 'exchangeMessage' => null, 'error' => null,
+                    'dexProvider' => auth()->user()->getCurrentExchange()->exchange_name,
+                ]);
+            }
             
             // Get available trading pairs
             $pairsData = $exchangeService->getSpotInstrumentsInfo();
@@ -323,6 +349,11 @@ class SpotTradingController extends Controller
         $exchangeStatus = $this->checkActiveExchange();
         if (!$exchangeStatus['hasActiveExchange']) {
             return back()->withErrors(['msg' => $exchangeStatus['message']])->withInput();
+        }
+
+        $currentExchange = auth()->user()->getCurrentExchange();
+        if ($currentExchange && in_array($currentExchange->exchange_name, ['aster', 'lighter'], true)) {
+            return $this->storeDexSpotOrder($request, $currentExchange);
         }
         
         try {
@@ -393,6 +424,8 @@ class SpotTradingController extends Controller
                 $baseCoin = substr($orderParams['symbol'], 0, -3);
                 $quoteCoin = 'ETH';
             }
+            $baseCoin = $instrument['baseCoin'] ?? $baseCoin;
+            $quoteCoin = $instrument['quoteCoin'] ?? $quoteCoin;
 
             // Get user's current active exchange ID
             $user = auth()->user();
@@ -434,6 +467,36 @@ class SpotTradingController extends Controller
         }
     }
 
+    private function storeDexSpotOrder(Request $request, \App\Models\UserExchange $exchange)
+    {
+        $validated = $request->validate([
+            'side' => 'required|in:Buy,Sell', 'symbol' => 'required|string|max:50',
+            'orderType' => 'required|in:Market,Limit', 'qty' => 'required|numeric|gt:0',
+            'price' => 'required_if:orderType,Limit|nullable|numeric|gt:0',
+            'timeInForce' => 'nullable|in:GTC,IOC',
+        ]);
+        $validated['client_id'] = (string) Str::uuid();
+        $validated['client_index'] = random_int(1, 281474976710655);
+        try {
+            $response = (new \App\Services\DecentralizedExchanges\Trading\DexSpotTradingService($exchange))->create($validated);
+            $result = $response['result'];
+            SpotOrder::create([
+                'user_exchange_id' => $exchange->id, 'is_demo' => false,
+                'order_id' => $result['orderId'] ?? null,
+                'order_link_id' => $exchange->exchange_name === 'lighter' ? (string) $validated['client_index'] : $validated['client_id'],
+                'symbol' => $validated['symbol'], 'base_coin' => $response['market']['baseCoin'],
+                'quote_coin' => $response['market']['quoteCoin'], 'side' => $validated['side'],
+                'order_type' => $validated['orderType'], 'qty' => $validated['qty'], 'price' => $validated['price'] ?? null,
+                'time_in_force' => $validated['timeInForce'] ?? 'GTC', 'status' => 'Submitted',
+                'order_created_at' => now(), 'raw_response' => $result,
+            ]);
+            return redirect()->route('spot.orders.view')->with('success', 'Spot order submitted.');
+        } catch (\Throwable $exception) {
+            Log::error('DEX spot order submission failed', ['exchange_id' => $exchange->id, 'error' => $exception->getMessage()]);
+            return back()->withErrors(['error' => 'ثبت سفارش ناموفق بود یا نتیجه آن مشخص نیست.'])->withInput();
+        }
+    }
+
     /**
      * Get favorite/popular markets based on common trading pairs
      * Since we can't get actual favorites from exchange, we'll use popular pairs
@@ -470,6 +533,9 @@ class SpotTradingController extends Controller
         try {
             // Get user's active exchange service
             $exchangeService = $this->getExchangeService();
+            if ($exchangeService instanceof \App\Services\DecentralizedExchanges\Trading\DexSpotTradingService) {
+                throw new \RuntimeException('Spot order cancellation is unavailable for this exchange.');
+            }
             
             $validated = $request->validate([
                 'orderId' => 'required|string',

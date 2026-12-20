@@ -3,10 +3,44 @@
 namespace Tests\Unit;
 
 use App\Services\ThreeTrendLines\ThreeTrendLineZone;
+use App\Services\ThreeTrendLines\TrendLineValidity;
 use PHPUnit\Framework\TestCase;
 
 class ThreeTrendLineLifecycleTest extends TestCase
 {
+    public function test_open_candle_cannot_cross_the_third_line_or_expire_the_zone(): void
+    {
+        foreach (['sell', 'buy'] as $direction) {
+            $context = $this->context();
+            array_pop($context['candles']);
+            $context['candles'][] = ['time' => 800, 'open' => 145, 'high' => 146, 'low' => 110, 'close' => 140];
+            $context['now'] = 830;
+            if ($direction === 'buy') {
+                foreach ($context['shapes'] as &$shape) {
+                    $shape['start_price'] = 300 - $shape['start_price'];
+                    $shape['end_price'] = 300 - $shape['end_price'];
+                }
+                unset($shape);
+                foreach ($context['candles'] as &$candle) {
+                    [$candle['high'], $candle['low']] = [300 - $candle['low'], 300 - $candle['high']];
+                    $candle['open'] = 300 - $candle['open'];
+                    $candle['close'] = 300 - $candle['close'];
+                }
+                unset($candle);
+            }
+            $validity = $this->createStub(TrendLineValidity::class);
+            $validity->method('evaluate')->willReturn(['valid' => true, 'contacts' => 2, 'coverage' => 0.5]);
+            $service = new ThreeTrendLineZone($validity);
+            $zone = $service->apply($context, [])['trend_line_zones'][0];
+            $this->assertFalse($zone['third_break_crossed']);
+            $this->assertFalse($zone['expired']);
+            $context['now'] = 860;
+            $zone = $service->apply($context, [])['trend_line_zones'][0];
+            $this->assertTrue($zone['third_break_crossed']);
+            $this->assertTrue($zone['expired']);
+        }
+    }
+
     public function test_line_start_order_is_checked_independently_of_line_lengths(): void
     {
         $context = $this->context();

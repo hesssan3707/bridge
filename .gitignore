@@ -18,6 +18,8 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/app/dex-python
+__pycache__/
 /vendor
 Homestead.json
 Homestead.yaml

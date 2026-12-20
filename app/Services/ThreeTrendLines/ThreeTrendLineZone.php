@@ -117,12 +117,12 @@ class ThreeTrendLineZone implements StrategyRule
                 foreach ([$bottom, $middle, $top] as $position => $line) {
                     $extension = max($line['end'], (int) $latest['time'] + ($ahead + (2 - $position) * 5) * $duration);
                     $extensions[$line['id']] = max($extensions[$line['id']] ?? 0, $extension);
-                    $lineQuality[$line['id']] = ['id' => $line['id'], 'contacts' => $qualities[$position]['contacts'], 'coverage' => $qualities[$position]['coverage']];
+                    $lineQuality[$line['id']] = ['id' => $line['id']] + $qualities[$position];
                 }
                 $latestTime = (int) $latest['time'];
                 $middleEnd = $extensions[$middle['id']];
                 $expired = false;
-                foreach ($context['candles'] as $later) {
+                foreach ($candles as $later) {
                     $laterTime = (int) $later['time'];
                     if ($laterTime < $time || $laterTime > $middleEnd) {
                         continue;
@@ -145,7 +145,7 @@ class ThreeTrendLineZone implements StrategyRule
                 $inRange = !$expired && $orientation * $latest['close'] > $orientation * $middleAtLatest && $orientation * $latest['close'] < $orientation * $topAtLatest;
                 $firstFortyPercent = $inRange && $orientation * $latest['close'] >= $orientation * ($topAtLatest + 0.4 * ($middleAtLatest - $topAtLatest));
                 $crossedThird = $top['break_confirmed'] !== null;
-                foreach ($context['candles'] as $observed) {
+                foreach ($candles as $observed) {
                     if ((int) $observed['time'] < $time) continue;
                     $extreme = $direction === 'sell' ? ($observed['low'] ?? $observed['close']) : ($observed['high'] ?? $observed['close']);
                     if ($orientation * ((float) $extreme - $this->price($top, (int) $observed['time'])) < 0) {
@@ -236,7 +236,7 @@ class ThreeTrendLineZone implements StrategyRule
                             }
                             [$bottom, $middle, $top] = [$sameDirection[$first], $sameDirection[$second], $sameDirection[$third]];
                             $entry['combinations'][] = [
-                                'lines' => array_map(static fn ($line) => ['id' => $line['id'], 'contacts' => $qualities[$line['id']]['contacts'], 'coverage' => $qualities[$line['id']]['coverage'], 'valid' => $qualities[$line['id']]['valid'], 'stopped_at' => $qualities[$line['id']]['stopped_at'] ?? null, 'started' => $line['start'] <= $previousTime, 'available' => !isset($deleted[$line['id']])], [$bottom, $middle, $top]),
+                                'lines' => array_map(static fn ($line) => ['id' => $line['id'], 'started' => $line['start'] <= $previousTime, 'available' => !isset($deleted[$line['id']])] + $qualities[$line['id']], [$bottom, $middle, $top]),
                                 'slope_order' => $orientation * $bottom['slope'] < $orientation * $middle['slope'] && $orientation * $middle['slope'] < $orientation * $top['slope'],
                                 'start_order' => $bottom['start'] < $middle['start'] && $middle['start'] < $top['start'],
                                 'price_order' => $orientation * $this->price($bottom, $previousTime) < $orientation * $this->price($middle, $previousTime) && $orientation * $this->price($middle, $previousTime) < $orientation * $this->price($top, $previousTime),

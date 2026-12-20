@@ -21,6 +21,13 @@ class SpotTradingController extends Controller
         }
 
         try {
+            $current = auth()->user()->getCurrentExchange();
+            if ($current && $current->exchange_name === 'binance') {
+                $credentials = $current->getCurrentApiCredentials();
+                $service = new \App\Services\Exchanges\BinanceSpotApiService($credentials['is_demo']);
+                $service->setCredentials($credentials['api_key'], $credentials['api_secret']);
+                return $service;
+            }
             return ExchangeFactory::createForUser(auth()->id());
         } catch (\Exception $e) {
             throw new \Exception('Please activate your desired exchange on your profile page first.');
@@ -123,8 +130,8 @@ class SpotTradingController extends Controller
 
             $result = $exchangeService->createSpotOrder($orderParams);
 
-            $baseCoin = substr($orderParams['symbol'], 0, strpos($orderParams['symbol'], 'USDT'));
-            $quoteCoin = 'USDT';
+            $baseCoin = $instrument['baseCoin'] ?? substr($orderParams['symbol'], 0, -4);
+            $quoteCoin = $instrument['quoteCoin'] ?? substr($orderParams['symbol'], -4);
 
             $user = $request->user();
             $currentExchange = $user->getCurrentExchange();

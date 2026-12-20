@@ -654,11 +654,11 @@
         }
 
         .form-control:focus {
-            border-color: #667eea;
+            border-color: var(--primary-color);
         }
 
         .submit-btn {
-            background: linear-gradient(135deg, #667eea, #764ba2);
+            background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
             color: white;
             border: none;
             padding: 10px 20px;

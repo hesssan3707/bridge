@@ -40,7 +40,7 @@
         box-sizing: border-box;
     }
     .filter-input::placeholder { color: rgba(255,255,255,0.65); }
-    .filter-button {
+    .filter-button, .reset-button {
         background: rgba(255,255,255,0.10);
         color: #fff;
         border: 0 solid rgba(255,255,255,0.22);
@@ -51,22 +51,10 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-    }
-    .filter-button:hover { background: rgba(255,255,255,0.14); box-shadow: 0 6px 16px rgba(255,255,255,0.08); }
-    .reset-button {
-        background: rgba(255,255,255,0.10);
-        color: #fff;
-        border: 0 solid rgba(255,255,255,0.22);
-        border-radius: 8px;
-        padding: 8px 14px;
-        font-weight: 600;
         text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        cursor: pointer;
     }
-    .reset-button:hover { background: rgba(255,255,255,0.14); box-shadow: 0 6px 16px rgba(255,255,255,0.08); }
+    .filter-button:hover, .reset-button:hover { background: rgba(255,255,255,0.14); box-shadow: 0 6px 16px rgba(255,255,255,0.08); }
     @media (max-width: 992px) {
         .filter-field { grid-column: span 6; }
         .filter-actions { grid-column: span 12; }

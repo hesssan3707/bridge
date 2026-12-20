@@ -72,7 +72,8 @@ class SpotOrderLifecycleManager extends Command
 
         // Get all user exchanges (both demo and real)
         $userExchanges = UserExchange::where('user_id', $user->id)
-            ->where('spot_access', true)
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->where('spot_access', true)->orWhereIn('exchange_name', ['aster', 'lighter']))
             ->get();
 
         foreach ($userExchanges as $userExchange) {
@@ -88,6 +89,20 @@ class SpotOrderLifecycleManager extends Command
         try {
             $this->info("پردازش صرافی {$userExchange->exchange_name} برای کاربر {$user->email}");
 
+            if (in_array($userExchange->exchange_name, ['aster', 'lighter'], true)) {
+                SpotOrder::where('user_exchange_id', $userExchange->id)->where('is_demo', false)
+                    ->whereIn('status', ['Submitted', 'New', 'PartiallyFilled'])->each(function ($order) use ($userExchange) {
+                        try {
+                            app(\App\Services\DecentralizedExchanges\Trading\DexSpotOrderSynchronizer::class)->sync($order, $userExchange);
+                        } catch (\Throwable $exception) {
+                            \Illuminate\Support\Facades\Log::warning('DEX spot order synchronization failed', [
+                                'order_id' => $order->id, 'error' => $exception->getMessage(),
+                            ]);
+                        }
+                    });
+                return;
+            }
+
             // Create exchange service (real mode)
             $exchangeService = ExchangeFactory::create(
                 $userExchange->exchange_name,
@@ -97,13 +112,6 @@ class SpotOrderLifecycleManager extends Command
                 $userExchange->api_passphrase
             );
 
-            // Test connection by trying to get account info
-            try {
-                $exchangeService->getAccountInfo();
-            } catch (Exception $e) {
-                $this->warn("صرافی {$userExchange->exchange_name} برای کاربر {$user->email} در دسترس نیست: " . $e->getMessage());
-                return;
-            }
 
             // Sync spot orders for this exchange
             $this->syncSpotOrdersForExchange($exchangeService, $user, $userExchange);
@@ -144,8 +152,8 @@ class SpotOrderLifecycleManager extends Command
                 // Update order status based on exchange response (mapped to model statuses)
                 $newStatus = $this->mapExchangeStatus($normalized['status'] ?? null);
                 
-                if ($order->status !== $newStatus) {
-                    $order->status = $newStatus;
+                {
+                    if ($newStatus !== null) $order->status = $newStatus;
                     
                     // Update executed quantity if available
                     if (isset($normalized['filled'])) {
@@ -169,14 +177,10 @@ class SpotOrderLifecycleManager extends Command
                 }
 
             } catch (Exception $e) {
-                // Order might be deleted/expired on exchange
-                if (strpos($e->getMessage(), 'not found') !== false || 
-                    strpos($e->getMessage(), 'does not exist') !== false) {
-                    // Align with enum values: mark as cancelled when missing on exchange
-                    $order->status = 'cancelled';
-                    $order->save();
-                    $this->info("سفارش نقدی {$order->order_id} به عنوان کنسل‌شده علامت‌گذاری شد");
-                }
+                \Illuminate\Support\Facades\Log::warning('Spot order synchronization failed', [
+                    'order_id' => $order->id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }
@@ -195,6 +199,9 @@ class SpotOrderLifecycleManager extends Command
                 return 'New';
             case 'FILLED':
                 return 'Filled';
+            case 'PARTIALLYFILLED':
+            case 'PARTIALLY_FILLED':
+                return 'PartiallyFilled';
             case 'CANCELED':
             case 'CANCELLED':
                 // Enum uses lowercase 'cancelled'
@@ -203,7 +210,7 @@ class SpotOrderLifecycleManager extends Command
                 // No 'Expired' in enum; treat as cancelled
                 return 'cancelled';
             default:
-                return 'New';
+                return null;
         }
     }
 
@@ -226,7 +233,7 @@ class SpotOrderLifecycleManager extends Command
                     return $exchangeService->getSpotOrder($orderId);
                 case 'binance':
                     // Use dedicated Binance spot service due to interface differences
-                    $spotService = new \App\Services\Exchanges\BinanceSpotApiService($userExchange->is_demo_active);
+                    $spotService = new \App\Services\Exchanges\BinanceSpotApiService(false);
                     $spotService->setCredentials($userExchange->api_key ?? '', $userExchange->api_secret ?? '');
                     return $spotService->getSpotOrderWithSymbol($orderId, $symbol);
                 default:

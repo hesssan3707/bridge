@@ -67,7 +67,7 @@
     input {
         width: 100%;
         padding: 12px;
-        border: 1px solid var(--border-color);
+        border: 1px solid #ccc;
         border-radius: 8px;
         font-size: 14px;
         box-sizing: border-box;
@@ -77,7 +77,7 @@
     textarea {
         width: 100%;
         padding: 12px;
-        border: 1px solid var(--border-color);
+        border: 1px solid #ccc;
         border-radius: 8px;
         font-size: 14px;
         box-sizing: border-box;
@@ -89,6 +89,7 @@
         box-shadow: 0 0 8px rgba(0,123,255,0.25);
         outline: none;
     }
+    input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
     .btn {
         width: 100%;
         padding: 14px;
@@ -130,19 +131,6 @@
     }
     .back-link:hover {
         text-decoration: underline;
-    }
-    .warning-box {
-        padding: 15px;
-        margin-bottom: 20px;
-    }
-    .warning-box h4 {
-        margin: 0 0 10px 0;
-        color: #a67f06;
-    }
-    .warning-box ul {
-        margin: 0;
-        padding-right: 20px;
-        color: #a67f06;
     }
     .password-field {
         position: relative;
@@ -242,6 +230,18 @@
         background: #17d80dff;
         box-shadow: inset 0 0 0 2px rgba(0,0,0,0.2);
     }
+    .form-card { padding: 28px; }
+    .credential-section { margin-bottom: 20px; padding: 18px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(15,23,42,.28); }
+    .credential-section h3 { margin: 0 0 18px; color: #f1f5f9; font-size: 1rem; }
+    .credential-section .form-group:last-child { margin-bottom: 0; }
+    .form-card .exchange-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+    .form-card .exchange-actions .btn { flex: 1 1 200px; width: auto; margin: 0; color: #f1f5f9; }
+    .form-card .exchange-hint { display: block; color: #cbd5e1; line-height: 1.7; }
+    .form-card .invalid-feedback { color: #fecaca; }
+    @media (max-width: 600px) {
+        .form-card { padding: 18px; }
+        .credential-section { padding: 14px; }
+    }
 </style>
 @endpush
 
@@ -286,13 +286,14 @@
         <!-- فرم اتصال با کلیدهای خود -->
         <form id="own-form" method="POST" action="{{ route('exchanges.store') }}">
             @csrf
+            <input type="hidden" name="form_type" value="own">
 
             <!-- Exchange Selection -->
             <div class="form-group">
                 <label>انتخاب صرافی:</label>
                 @if(count($availableExchanges) > 0)
                     @foreach($availableExchanges as $key => $exchange)
-                        <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeOwn('{{ $key }}', '{{ $exchange['color'] }}')" id="own-exchange-{{ $key }}">
+                        <div class="exchange-option" data-demo-supported="{{ ($exchange['demo_supported'] ?? true) ? '1' : '0' }}" onclick="selectExchangeOwn('{{ $key }}', '{{ $exchange['color'] }}')" id="own-exchange-{{ $key }}">
                             <div class="exchange-info">
                                 <img src="{{ asset('logos/' . $key . '-logo.' . (in_array($key, ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
@@ -319,6 +320,15 @@
                             راهنمای دریافت API Key/Secret
                         </button>
                     </div>
+                    <div id="dex-credentials" style="display:none;">
+                        <div class="form-group dex-lighter"><label for="account_index">شناسه حساب Lighter</label><input id="account_index" name="account_index" value="{{ old('account_index') }}" inputmode="numeric"></div>
+                        <div class="form-group dex-lighter"><label for="key_index">شناسه کلید API</label><input id="key_index" name="key_index" value="{{ old('key_index') }}" inputmode="numeric"></div>
+                        <div class="form-group dex-aster"><label for="wallet_address">آدرس کیف پول اصلی Aster</label><input id="wallet_address" name="wallet_address" value="{{ old('wallet_address') }}"></div>
+                        <div class="form-group dex-aster"><label for="signer_address">آدرس کیف پول API</label><input id="signer_address" name="signer_address" value="{{ old('signer_address') }}"></div>
+                        <div class="form-group"><label for="private_key">کلید خصوصی API</label><input id="private_key" name="private_key" type="password" autocomplete="new-password"></div>
+                    </div>
+                    <div id="centralized-credentials"><div class="credential-section">
+                    <h3>اطلاعات حساب واقعی</h3>
                     <div class="form-group">
                         <label for="api_key">کلید API (API Key):</label>
                         <input id="api_key" type="text" name="api_key" autocomplete="off" value="{{ old('api_key') }}"
@@ -351,10 +361,12 @@
                         <input id="api_passphrase" type="password" name="api_passphrase" autocomplete="new-password">
                         @error('api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
                     </div>
+                    </div>
 
                     <!-- Demo Credentials Section -->
 
-                    <div id="demo-credentials">
+                    <div id="demo-credentials" class="credential-section">
+                        <h3>اطلاعات حساب دمو</h3>
                         <div class="form-group">
                             <label for="demo_api_key">کلید API دمو (Demo API Key):</label>
                             <input id="demo_api_key" type="text" name="demo_api_key" autocomplete="off" value="{{ old('demo_api_key') }}"
@@ -385,23 +397,22 @@
                             <label for="demo_api_passphrase">API Passphrase دمو WEEX:</label>
                             <input id="demo_api_passphrase" type="password" name="demo_api_passphrase" autocomplete="new-password">
                             @error('demo_api_passphrase') <span class="invalid-feedback"><strong>{{ $message }}</strong></span> @enderror
-                            <small>دموی WEEX فقط برای فیوچرز در دسترس است.</small>
+                            <small class="exchange-hint">دموی WEEX فقط برای فیوچرز در دسترس است.</small>
                         </div>
                     </div>
 
                     <small id="demo-unavailable-message" style="display:none;color:#f2a900;">برای LBank در این اتصال، کلید دمو قابل استفاده نیست و فقط حساب واقعی پشتیبانی می‌شود.</small>
 
-                    <div class="form-group" style="margin-bottom: 8px;">
-                        <button type="button" onclick="testRealConnectionCreate()" class="btn btn-glass btn-glass-info is-active" id="test-real-btn-create" style="margin-left: 10px;">
+                    <div class="exchange-actions">
+                        <button type="button" onclick="testRealConnectionCreate()" class="btn btn-glass" id="test-real-btn-create">
                             <i class="fas fa-plug"></i> تست اتصال حساب واقعی
                         </button>
 
-                        <button type="button" onclick="testDemoConnectionCreate()" class="btn btn-glass btn-glass-success is-active" id="test-demo-btn-create" style="display: none;">
+                        <button type="button" onclick="testDemoConnectionCreate()" class="btn btn-glass" id="test-demo-btn-create" style="display: none;">
                             <i class="fas fa-vial"></i> تست اتصال حساب دمو
                         </button>
+                        <small class="exchange-hint">این دکمه‌ها فقط تست اتصال هستند و درخواست ارسال نمی‌شود.</small>
                     </div>
-                    <div class="form-group" style="margin-bottom: 20px;">
-                        <small style="color:#6b7280;">این دکمه‌ها فقط تست اتصال هستند و درخواست ارسال نمی‌شود.</small>
                     </div>
 
                     <button type="submit" class="btn btn-glass btn-glass-primary is-active">
@@ -424,13 +435,15 @@
             <!-- فرم درخواست دسترسی صرافی شرکت -->
             <form id="company-form" method="POST" action="{{ route('exchanges.company-request.store') }}" style="display:none;">
                 @csrf
+                <input type="hidden" name="form_type" value="company">
 
             <!-- انتخاب صرافی برای درخواست شرکت -->
             <div class="form-group">
                 <label>انتخاب صرافی:</label>
                 @if(count($availableExchanges) > 0)
                     @foreach($availableExchanges as $key => $exchange)
-                        <div class="exchange-option" data-demo-supported="{{ !empty($exchange['demo_supported']) ? '1' : '0' }}" onclick="selectExchangeCompany('{{ $key }}', '{{ $exchange['color'] }}')" id="company-exchange-{{ $key }}">
+                        @continue(in_array($key, ['lighter', 'aster'], true))
+                        <div class="exchange-option" data-demo-supported="{{ ($exchange['demo_supported'] ?? true) ? '1' : '0' }}" onclick="selectExchangeCompany('{{ $key }}', '{{ $exchange['color'] }}')" id="company-exchange-{{ $key }}">
                             <div class="exchange-info">
                                 <img src="{{ asset('logos/' . $key . '-logo.' . (in_array($key, ['lbank', 'weex']) ? 'svg' : 'png')) }}" alt="{{ subStr($exchange['name'] , 0 , 2) }}" class="exchange-logo" style="background-color: {{ $exchange['color'] }};">
                                 <div>
@@ -453,15 +466,15 @@
             <div class="form-group">
                 <label>نوع حساب (امکان انتخاب چندگانه):</label>
                 <div class="account-type-group">
-                    <label class="account-type" id="company-demo-account-option">
-                        <input id="company-type-live" type="checkbox" name="account_types[]" value="live">
+                    <label class="account-type">
+                        <input id="company-type-live" type="checkbox" name="account_types[]" value="live" @checked(in_array('live', old('account_types', [])))>
                         <span class="account-type__box radio-glass">
                             <span class="account-type__dot radio-dot" aria-hidden="true"></span>
                             واقعی (Live)
                         </span>
                     </label>
-                    <label class="account-type">
-                        <input id="company-type-demo" type="checkbox" name="account_types[]" value="demo">
+                    <label class="account-type" id="company-demo-account-option">
+                        <input id="company-type-demo" type="checkbox" name="account_types[]" value="demo" @checked(in_array('demo', old('account_types', [])))>
                         <span class="account-type__box radio-glass">
                             <span class="account-type__dot radio-dot" aria-hidden="true"></span>
                             دمو (Demo)
@@ -532,6 +545,11 @@ function selectExchangeOwn(exchangeName, color) {
 
     // Show credentials form
     document.getElementById('credentials-form').classList.remove('hidden');
+    const isDex = ['lighter', 'aster'].includes(exchangeName);
+    document.getElementById('dex-credentials').style.display = isDex ? '' : 'none';
+    document.getElementById('centralized-credentials').style.display = isDex ? 'none' : '';
+    document.querySelectorAll('.dex-lighter').forEach(element => element.style.display = exchangeName === 'lighter' ? '' : 'none');
+    document.querySelectorAll('.dex-aster').forEach(element => element.style.display = exchangeName === 'aster' ? '' : 'none');
     document.querySelectorAll('.weex-passphrase').forEach(element => element.style.display = exchangeName === 'weex' ? '' : 'none');
 
     // Update form styling to match exchange color
@@ -542,7 +560,7 @@ function selectExchangeOwn(exchangeName, color) {
     const demoMessage = document.getElementById('demo-unavailable-message');
     const demoTestButton = document.getElementById('test-demo-btn-create');
     if (demoCredentials) demoCredentials.style.display = demoSupported ? '' : 'none';
-    if (demoMessage) demoMessage.style.display = demoSupported ? 'none' : 'block';
+    if (demoMessage) demoMessage.style.display = exchangeName === 'lbank' ? 'block' : 'none';
     if (!demoSupported) {
         document.getElementById('demo_api_key').value = '';
         document.getElementById('demo_api_secret').value = '';
@@ -613,7 +631,8 @@ async function testRealConnectionCreate() {
     const apiSecret = document.getElementById('api_secret').value;
     const exchangeName = document.querySelector('input[name="exchange_name"]:checked')?.value;
 
-    if (!apiKey || !apiSecret) {
+    const isDex = ['lighter', 'aster'].includes(exchangeName);
+    if (!isDex && (!apiKey || !apiSecret)) {
         modernAlert('لطفاً ابتدا کلید API و کلید محرمانه را وارد کنید.', 'warning', 'اطلاعات ناقص');
         return;
     }
@@ -638,6 +657,11 @@ async function testRealConnectionCreate() {
                 api_key: apiKey,
                 api_secret: apiSecret,
                 api_passphrase: document.getElementById('api_passphrase').value,
+                account_index: document.getElementById('account_index')?.value,
+                key_index: document.getElementById('key_index')?.value,
+                wallet_address: document.getElementById('wallet_address')?.value,
+                signer_address: document.getElementById('signer_address')?.value,
+                private_key: document.getElementById('private_key')?.value,
                 is_demo: false
             })
         });
@@ -812,6 +836,29 @@ const ApiHelpCreate = (function(){
                     </ol>
                     ${commonWarn}
                 </div>`;
+            case 'lighter':
+                return `
+                <div>
+                    <h4 style="margin:6px 0 10px 0;">Lighter</h4>
+                    <ol style="line-height:1.9; padding-right:18px; text-align:right;">
+                        <li>وارد <a href="https://lighter.xyz" target="_blank" rel="noopener noreferrer">Lighter</a> شوید و کیف پول خود را متصل کنید.</li>
+                        <li>در بخش مدیریت API حساب، یک کلید API بسازید و شناسه حساب (Account Index) و شناسه کلید (API Key Index) را یادداشت کنید. شناسه‌های ۰ تا ۳ برای برنامه‌های Lighter رزرو شده‌اند؛ از شناسه ۴ تا ۲۵۴ استفاده کنید.</li>
+                        <li>کلید خصوصی همان API را در زمان ساخت نگهداری کنید و آن را همراه دو شناسه در فرم وارد کنید.</li>
+                    </ol>
+                    <p>از کلید خصوصی یا عبارت بازیابی کیف پول اصلی به جای کلید خصوصی API استفاده نکنید.</p>
+                </div>`;
+            case 'aster':
+                return `
+                <div>
+                    <h4 style="margin:6px 0 10px 0;">Aster</h4>
+                    <ol style="line-height:1.9; padding-right:18px; text-align:right;">
+                        <li>وارد <a href="https://www.asterdex.com" target="_blank" rel="noopener noreferrer">Aster</a> شوید و کیف پول اصلی خود را متصل کنید.</li>
+                        <li>در بخش مدیریت API یک کیف پول API بسازید یا ثبت کنید و دسترسی لازم برای معامله را به آن بدهید.</li>
+                        <li>آدرس کیف پول اصلی را در فیلد مربوط و آدرس کیف پول API را در فیلد آدرس امضاکننده وارد کنید.</li>
+                        <li>کلید خصوصی کیف پول API را در فیلد کلید خصوصی API وارد کنید.</li>
+                    </ol>
+                    <p>از کلید خصوصی یا عبارت بازیابی کیف پول اصلی استفاده نکنید.</p>
+                </div>`;
             default:
                 return `<div>لطفاً ابتدا صرافی را انتخاب کنید تا راهنما نمایش داده شود.</div>`;
         }
@@ -819,7 +866,7 @@ const ApiHelpCreate = (function(){
     function show(){
         const key = getSelectedExchange();
         const html = helpHtmlFor(key);
-        showAlertModal({ title: 'راهنمای دریافت API Key و Secret', message: '', type: 'info' });
+        showAlertModal({ title: 'راهنمای دریافت اطلاعات اتصال', message: '', type: 'info' });
         const msgEl = document.getElementById('alertModalMessage');
         if (msgEl) { msgEl.innerHTML = html; }
     }
@@ -829,7 +876,9 @@ const ApiHelpCreate = (function(){
 // Check demo inputs on page load
 document.addEventListener('DOMContentLoaded', function() {
     checkDemoInputs();
-    switchTab('own');
+    const formType = @json(old('form_type') ?? 'own');
+    const oldExchange = @json(old('exchange_name'));
+    switchTab(formType === 'company' ? 'company' : 'own');
 
     const helpBtn = document.getElementById('open-api-help');
     if (helpBtn) helpBtn.addEventListener('click', function(){ ApiHelpCreate.show(); });
@@ -852,6 +901,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Inject pending company requests map for gating
     window.pendingCompanyMap = window.pendingCompanyMap || @json($pendingCompanyMap ?? []);
+    if (oldExchange) {
+        const option = document.getElementById((formType === 'company' ? 'company-exchange-' : 'own-exchange-') + oldExchange);
+        if (option) option.click();
+    }
 });
 
 function applyCompanyTypeLocks(exchangeName) {

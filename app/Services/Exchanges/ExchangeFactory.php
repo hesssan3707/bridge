@@ -145,7 +145,7 @@ class ExchangeFactory
      */
     public static function getSupportedExchanges(): array
     {
-        return array_keys(UserExchange::getAvailableExchanges());
+        return array_values(array_intersect(array_keys(UserExchange::getAvailableExchanges()), ['bybit', 'binance', 'bingx', 'lbank', 'weex']));
     }
 
     /**
@@ -162,8 +162,14 @@ class ExchangeFactory
     public static function testUserExchangeConnection(UserExchange $userExchange): bool
     {
         try {
-            $service = self::createForUserExchangeWithCredentialType($userExchange, 'auto');
-            return $service->testConnection();
+            $credentials = $userExchange->getCurrentApiCredentials();
+            return app(ExchangeConnectionTester::class)->test(
+                $userExchange->exchange_name,
+                $credentials['api_key'],
+                $credentials['api_secret'],
+                $credentials['is_demo'],
+                $credentials['api_passphrase'] ?? null
+            );
         } catch (\Exception $e) {
             Log::error("Exchange connection test failed", [
                 'user_exchange_id' => $userExchange->id,

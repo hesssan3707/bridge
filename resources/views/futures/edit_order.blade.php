@@ -12,24 +12,15 @@
     .form-group { margin-bottom:15px; }
     .form-row { display:flex; gap:15px; }
     label { display:block; font-weight:400; color:#ffffff; height:32px; }
-    input, select { width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; font-size:14px; box-sizing:border-box; transition:border-color .3s, box-shadow .3s; }
-    input:focus, select:focus { border-color:var(--primary-color); box-shadow:0 0 8px rgba(0,123,255,.25); outline:none; }
-    input[type=number]{ direction:ltr; text-align:left; }
-    .submit-form-button { width:100%; padding:14px; background:linear-gradient(90deg, var(--primary-color), var(--primary-hover)); color:white; border:none; border-radius:8px; font-size:16px; font-weight:bold; margin-top:20px; cursor:pointer; transition:opacity .3s; }
-    .submit-form-button:hover { opacity:.9; }
-    .alert { padding:15px; margin-bottom:20px; border-radius:8px; text-align:center; font-size:16px; }
-    .alert-success { background:#d1e7dd; color:#0f5132; }
-    .alert-danger { background:#f8d7da; color:#721c24; }
-    .alert-warning { background-color:#fff3cd; color:#856404; }
     .invalid-feedback { color:#842029; font-size:14px; margin-top:5px; display:block; }
-    @media (max-width:768px){ .page-container{flex-direction:column; align-items:center;} .container{padding:10px;} }
+    @media (max-width:768px){ .page-container{flex-direction:column; align-items:center;} .form-container,.tradingview-container{width:100%;min-width:0;max-width:100%;} .form-row > .form-group{min-width:0;} .container{padding:10px;} }
     @media (max-width:768px){ .form-row{gap:10px;} }
 </style>
 @endpush
 
 @section('content')
 <div class="page-container">
-    <div class="form-container">
+    <div class="form-container order-form-container">
         <div class="glass-card container">
             @if(isset($user) && $user->future_strict_mode && $selectedMarket)
                 <h2>ویرایش سفارش - {{ $selectedMarket }}</h2>

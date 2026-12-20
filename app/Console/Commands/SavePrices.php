@@ -12,6 +12,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use App\Services\DecentralizedExchanges\Candles\ReconciliationProvider;
+use App\Services\DecentralizedExchanges\Providers;
 
 class SavePrices extends Command
 {
@@ -38,6 +40,19 @@ class SavePrices extends Command
                     foreach (BybitCandles::DURATIONS as $frame => $duration) {
                         $jobs[] = [$exchange, $name, $market, $frame, $duration];
                     }
+                }
+            }
+            foreach (['lighter', 'aster'] as $name) {
+                if (! Providers::enabled($name) || ! ManagedMarket::activeSymbols()) continue;
+                try {
+                    $exchange = ReconciliationProvider::discover($name);
+                    foreach (ManagedMarket::activeSymbols() as $market) {
+                        if (! $exchange->supports($market)) continue;
+                        foreach (BybitCandles::DURATIONS as $frame => $duration) $jobs[] = [$exchange, $name, $market, $frame, $duration];
+                    }
+                } catch (\Throwable $exception) {
+                    $failed = true;
+                    $this->error("[ERROR] {$name} market discovery: ".$exception->getMessage());
                 }
             }
             $this->info(now()->format('Y-m-d H:i:s') . ' [START] Candle reconciliation: ' . count($jobs) . ' exchange/market/timeframe combinations.');
@@ -68,11 +83,11 @@ class SavePrices extends Command
         }
     }
 
-    private function syncFrame(BybitApiService|WeexApiService $api, string $exchange, string $market, string $frame, int $duration): bool
+    private function syncFrame(BybitApiService|WeexApiService|ReconciliationProvider $api, string $exchange, string $market, string $frame, int $duration): bool
     {
         $query = Price::where('exchange', $exchange)->where('market', $market)->where('timeframe', $frame);
         $lastClosed = intdiv(time(), $duration) * $duration - $duration;
-        $limit = $exchange === 'weex' ? 100 : 1000;
+        $limit = match ($exchange) { 'weex' => 100, 'lighter', 'aster' => 500, default => 1000 };
         $key = ['exchange' => $exchange, 'market' => $market, 'timeframe' => $frame];
         $progress = DB::table('candle_reconciliation_progress')->where($key)->first();
         if ($progress) {
@@ -104,7 +119,7 @@ class SavePrices extends Command
             $end = (int) $progress->next_end;
         }
         while ($end >= $target) {
-            if (!ExchangeAvailability::enabled($exchange) || !ManagedMarket::where('symbol', $market)->where('is_active', true)->exists()) {
+            if (!(in_array($exchange, ['lighter', 'aster'], true) ? Providers::enabled($exchange) : ExchangeAvailability::enabled($exchange)) || !ManagedMarket::where('symbol', $market)->where('is_active', true)->exists()) {
                 throw new \RuntimeException('Exchange or market disabled during synchronization.');
             }
             $start = max($target, $end - ($limit - 1) * $duration);

@@ -254,30 +254,6 @@
         color: #842029;
         border: 1px solid #f5c2c7;
     }
-    .admin-nav-links {
-        margin-bottom: 20px;
-        text-align: center;
-    }
-    .admin-nav-links a {
-        display: inline-block;
-        padding: 10px 20px;
-        margin: 0 5px;
-        background-color: var(--primary-color);
-        color: white;
-        text-decoration: none;
-        border-radius: 8px;
-        font-weight: bold;
-    }
-    .admin-nav-links a:hover {
-        opacity: 0.8;
-    }
-    .admin-nav-links a.active {
-        background-color: var(--primary-hover, #5a32a3) !important;
-        opacity: 1;
-    }
-    .admin-nav-links a.active {
-        background-color: var(--primary-hover);
-    }
     .masked-key {
         font-family: monospace;
         font-size: 10px;
@@ -311,19 +287,7 @@
             margin: 0;
         }
 
-        .admin-nav-links {
-            margin: 10px;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-        }
 
-        .admin-nav-links a {
-            padding: 8px 12px;
-            margin: 0;
-            font-size: 0.85em;
-            text-align: center;
-        }
 
         .exchanges-table {
             margin: 10px;
@@ -462,16 +426,7 @@
             font-size: 1.1em;
         }
 
-        .admin-nav-links {
-            margin: 5px;
-            grid-template-columns: 1fr;
-            gap: 5px;
-        }
 
-        .admin-nav-links a {
-            padding: 6px 10px;
-            font-size: 0.8em;
-        }
 
         .exchanges-table {
             margin: 5px;

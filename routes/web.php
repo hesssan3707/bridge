@@ -66,6 +66,13 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'restrict.investor'])->group(function () {
 
+    Route::get('/decentralized-exchanges', [\App\Http\Controllers\DecentralizedExchangeController::class, 'index'])->name('decentralized-exchanges.index');
+    Route::post('/decentralized-exchanges/accounts', [\App\Http\Controllers\DecentralizedAccountController::class, 'store'])->name('decentralized-accounts.store');
+    Route::get('/decentralized-exchanges/accounts/{account}', [\App\Http\Controllers\DecentralizedAccountController::class, 'show'])->name('decentralized-accounts.show');
+    Route::get('/decentralized-exchanges/accounts/{account}/edit', [\App\Http\Controllers\DecentralizedAccountController::class, 'edit'])->name('decentralized-accounts.edit');
+    Route::put('/decentralized-exchanges/accounts/{account}', [\App\Http\Controllers\DecentralizedAccountController::class, 'update'])->name('decentralized-accounts.update');
+    Route::delete('/decentralized-exchanges/accounts/{account}', [\App\Http\Controllers\DecentralizedAccountController::class, 'destroy'])->name('decentralized-accounts.destroy');
+
     Route::prefix('futures')->name('futures.')->middleware('exchange.access:futures')->group(function () {
         Route::get('/orders', [FuturesController::class, 'index'])->name('orders');
         Route::post('/orders/{order}/strategy-feedback', [FuturesController::class, 'storeStrategyFeedback'])->name('orders.strategy_feedback');
@@ -139,6 +146,8 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
         })->name('data');
         Route::get('/news', [EconomicNewsController::class, 'upcomingUsd'])->name('news');
         Route::get('/analysis', [ThreeTrendLineController::class, 'analysis'])->name('analysis');
+        Route::get('/exchange', [\App\Http\Controllers\ChartExchangeController::class, 'show'])->name('exchange.show');
+        Route::post('/exchange', [\App\Http\Controllers\ChartExchangeController::class, 'update'])->name('exchange.update');
         Route::get('/lines', [ThreeTrendLineController::class, 'index'])->name('lines.index');
         Route::post('/lines', [ThreeTrendLineController::class, 'store'])->name('lines.store');
         Route::put('/lines/{trendLine}', [ThreeTrendLineController::class, 'update'])->name('lines.update');
@@ -199,26 +208,41 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
 
     // Admin Routes (requires authentication and admin privileges)
     Route::prefix('admin')->middleware('admin')->group(function () {
+        Route::get('/decentralized-accounts', function () {
+            $accounts = \App\Models\DecentralizedAccount::with('user')->latest()->paginate(20);
+            return view('admin.decentralized-accounts', compact('accounts'));
+        })->name('admin.decentralized-accounts');
         Route::get('/providers', function () {
             return view('admin.providers', [
                 'providers' => \App\Models\UserExchange::$exchanges,
                 'enabled' => \App\Models\UserExchange::getAvailableExchanges(),
+                'dexProviders' => \App\Services\DecentralizedExchanges\Providers::NAMES,
+                'dexEnabled' => array_filter(array_keys(\App\Services\DecentralizedExchanges\Providers::NAMES), fn ($name) => \App\Services\DecentralizedExchanges\Providers::enabled($name)),
             ]);
         })->name('admin.providers');
         Route::patch('/providers/{provider}', function (string $provider, \Illuminate\Http\Request $request) {
             abort_unless(isset(\App\Models\UserExchange::$exchanges[$provider]), 404);
             $request->validate(['enabled' => 'required|boolean']);
             $table = \Illuminate\Support\Facades\DB::table('disabled_exchanges');
+            $disabledName = in_array($provider, ['lighter', 'aster'], true) ? 'dex:'.$provider : $provider;
             if ($request->boolean('enabled')) {
-                $table->where('name', $provider)->delete();
+                $table->where('name', $disabledName)->delete();
             } else {
                 if (\App\Models\UserExchange::withoutGlobalScope('available')->where('exchange_name', $provider)->exists()) {
                     return back()->with('error', 'این صرافی توسط کاربران استفاده می‌شود و قابل غیرفعال‌سازی نیست.');
                 }
-                $table->insertOrIgnore(['name' => $provider]);
+                $table->insertOrIgnore(['name' => $disabledName]);
             }
             return back()->with('success', 'وضعیت صرافی تغییر کرد.');
         })->name('admin.providers.update');
+        Route::patch('/decentralized-providers/{provider}', function (string $provider, \Illuminate\Http\Request $request) {
+            abort_unless(isset(\App\Services\DecentralizedExchanges\Providers::NAMES[$provider]), 404);
+            $request->validate(['enabled' => 'required|boolean']);
+            $table = \Illuminate\Support\Facades\DB::table('disabled_exchanges');
+            if ($request->boolean('enabled')) $table->where('name', 'dex:'.$provider)->delete();
+            else $table->insertOrIgnore(['name' => 'dex:'.$provider]);
+            return back()->with('success', 'وضعیت صرافی غیرمتمرکز تغییر کرد.');
+        })->name('admin.decentralized-providers.update');
         Route::get('/markets', [MarketManagementController::class, 'index'])->name('admin.markets');
         Route::post('/markets', [MarketManagementController::class, 'store'])->name('admin.markets.store');
         Route::patch('/markets/{market}/toggle', [MarketManagementController::class, 'toggle'])->name('admin.markets.toggle');

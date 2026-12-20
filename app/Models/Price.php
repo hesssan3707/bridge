@@ -30,6 +30,6 @@ class Price extends Model
 
     public function getTimestampAttribute($value): ?Carbon
     {
-        return $value === null ? null : Carbon::parse($value, in_array($this->attributes['exchange'] ?? 'bybit', ['bybit', 'weex'], true) ? 'UTC' : null);
+        return $value === null ? null : Carbon::parse($value, in_array($this->attributes['exchange'] ?? 'bybit', ['bybit', 'weex', 'lighter', 'aster'], true) ? 'UTC' : null);
     }
 }

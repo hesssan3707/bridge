@@ -157,8 +157,23 @@ class ExchangeController extends Controller
         }
 
         try {
-            auth()->user()->exchanges()->update(['is_active' => false]);
+            if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+                if (! $exchange->is_active) {
+                    return response()->json(['success' => false, 'message' => 'Exchange account is not active.'], 422);
+                }
+                if (auth()->user()->isInvestor()) {
+                    auth()->user()->update(['current_exchange_id' => $exchange->id]);
+                } else {
+                    \Illuminate\Support\Facades\DB::transaction(fn () => $exchange->makeDefault());
+                }
+                return response()->json(['success' => true, 'message' => "Switched to {$exchange->exchange_name} successfully."]);
+            }
             $exchange->update(['is_active' => true]);
+            if (auth()->user()->isInvestor()) {
+                auth()->user()->update(['current_exchange_id' => $exchange->id]);
+            } else {
+                \Illuminate\Support\Facades\DB::transaction(fn () => $exchange->makeDefault());
+            }
             
             // Switch to hedge mode after making exchange default
             try {
@@ -196,6 +211,10 @@ class ExchangeController extends Controller
         }
 
         $testType = $request->input('test_type', 'real');
+        if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+            $valid = $testType !== 'demo' && app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange);
+            return response()->json(['success' => $valid, 'message' => $valid ? 'Connection successful.' : 'Connection failed.']);
+        }
         
         // Determine which credentials to use
         if ($testType === 'demo') {
@@ -223,18 +242,9 @@ class ExchangeController extends Controller
         }
 
         try {
-            // Skip real API calls in test environment to avoid API key validation issues
-            if (app()->environment('testing')) {
-                return response()->json([
-                    'success' => true, 
-                    'message' => "Connection test successful using {$credentialType} credentials (test mode)."
-                ]);
-            }
-            
             $isDemo = ($testType === 'demo');
-            $exchangeService = ExchangeFactory::create($exchange->exchange_name, $apiKey, $apiSecret, $isDemo, $apiPassphrase);
-            $balance = $exchangeService->getWalletBalance('UNIFIED', 'USDT');
-            if (isset($balance['list'][0])) {
+            $connected = app(\App\Services\Exchanges\ExchangeConnectionTester::class)->test($exchange->exchange_name, $apiKey, $apiSecret, $isDemo, $apiPassphrase);
+            if ($connected) {
                 return response()->json([
                     'success' => true, 
                     'message' => "Connection successful using {$credentialType} credentials."

@@ -35,4 +35,8 @@ return [
         'key' => env('FINNHUB_API_KEY'),
     ],
 
+    'dex' => [
+        'python' => env('DEX_PYTHON', 'python'),
+    ],
+
 ];

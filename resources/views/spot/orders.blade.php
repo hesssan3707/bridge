@@ -15,37 +15,11 @@
         box-shadow: 0 10px 30px rgba(0,0,0,0.25);
         animation: fadeIn 0.5s ease-out;
     }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
     h2 {
         text-align: center;
         margin-bottom: 25px;
     }
-    .table-responsive {
-        overflow-x: auto;
-    }
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 20px;
-    }
-    th, td {
-        padding: 12px 15px;
-        border: 1px solid rgba(222, 226, 230, 0.05);
-        text-align: right;
-    }
-    thead {
-        background-color: rgba(253, 253, 253, 0.05);
-    }
-    tbody tr:nth-of-type(odd) {
-        background-color: rgba(249, 249, 249, 0.2);
-    }
-    .status-badge {
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 12px;
-        font-weight: bold;
-        color: white;
-    }
+    .status-badge { color: white; }
     .status-success { background-color: #28a745; }
     .status-warning { background-color: #ffc107; color: #212529; }
     .status-secondary { background-color: #6c757d; }
@@ -60,18 +34,10 @@
         display: flex;
         justify-content: center;
     }
-    .alert {
-        padding: 10px;
-        border-radius: 8px;
-        text-align: center;
-        margin-bottom: 15px;
-    }
     .no-orders {
         text-align: center !important;
         direction: rtl;
     }
-    .alert-success { background: #d1e7dd; color: #0f5132; }
-    .alert-danger { background: #f8d7da; color: #842029; }
 
     .stats-row {
         display: flex;
@@ -247,8 +213,8 @@
         </div>
     </div>
 
-    <div class="table-responsive">
-        <table>
+    <div class="table-responsive trade-table-wrap">
+        <table class="trade-table">
             <thead>
                 <tr>
                     <th>جفت ارز</th>
@@ -297,7 +263,7 @@
                         </td>
                         <td data-label="عملیات">
                             <div class="action-buttons">
-                                @if(in_array($order->status, ['New', 'PartiallyFilled']) && $order->order_id)
+                                @if(in_array($order->status, ['New', 'PartiallyFilled']) && $order->order_id && $currentExchange && $order->user_exchange_id === $currentExchange->id && !in_array($currentExchange->exchange_name, ['aster', 'lighter'], true))
                                     <form method="POST" action="{{ route('spot.order.cancel.web') }}" style="display: inline;" class="cancel-spot-order-form">
                                         @csrf
                                         <input type="hidden" name="orderId" value="{{ $order->order_id }}">

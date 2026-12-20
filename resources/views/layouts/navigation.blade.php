@@ -1,7 +1,6 @@
 <style>
     /* Web Header */
     .main-header {
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         padding: 0 20px;
         position: fixed;
         top: 0;
@@ -12,8 +11,6 @@
         justify-content: space-between;
         align-items: center;
         height: 60px;
-        backdrop-filter: blur(5px);
-        -webkit-backdrop-filter: blur(5px);
     }
     .main-header .logo {
         display: flex;
@@ -37,90 +34,27 @@
     }
     .main-header a {
         text-decoration: none;
-        color: #eaeaea;
         margin: 0 15px;
-        padding: 5px 10px;
-        border-radius: 5px;
-        transition: background-color 0.3s, color 0.3s;
-        font-weight: 500;
         cursor: pointer;
-        text-shadow:
-        0.07em 0 black,
-        0 0.07em black,
-        -0.07em 0 black,
-        0 -0.07em black;
-    }
-    .main-header a:hover {
-        text-decoration: none;
-        color: #000000;
-        background-color : #00f2fe;
-        margin: 0 15px;
-        padding: 5px 10px;
-        border-radius: 5px;
-        transition: background-color 0.3s, color 0.3s;
-        font-weight: 500;
     }
     .main-header .dropdown-list {
         position: absolute;
-        top: 100%; left: 0;
-        background: rgba(150, 150, 150, 0.6);
-        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        border-radius: 5px;
-        min-width: 200px;
         z-index: 1001;
-        margin-top:20px;
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
     }
     .main-header .dropdown-list a{
         display: block;
-        padding: 10px 15px;
-        margin: 0;
     }
     .admin-menu-wrapper .admin-menu-toggle {
         border: 0;
         background: transparent;
-        color: #eaeaea;
-        font: inherit;
-        font-weight: 600;
         margin: 0 8px;
-        padding: 8px 10px;
-        border-radius: 7px;
         cursor: pointer;
-        text-shadow: 0.07em 0 #000, 0 0.07em #000, -0.07em 0 #000, 0 -0.07em #000;
-    }
-    .admin-menu-wrapper .admin-menu-toggle:hover,
-    .admin-menu-wrapper .admin-menu-toggle:focus-visible {
-        color: #020202;
-        background: #00f2fe;
     }
     .admin-menu-wrapper .admin-menu-toggle:focus-visible,
     .admin-menu-wrapper .dropdown-list a:focus-visible,
     .admin-panel-nav a:focus-visible {
         outline: 3px solid #38bdf8;
         outline-offset: 2px;
-    }
-    .admin-menu-wrapper .dropdown-list {
-        left: auto;
-        right: 0;
-        top: calc(100% + 5px);
-        min-width: 225px;
-        margin-top: 0;
-        padding: 5px;
-        border: 1px solid rgba(148, 163, 184, .35);
-        background: #111c30;
-    }
-    .admin-menu-wrapper .dropdown-list a {
-        color: #e2e8f0;
-        padding: 9px 11px;
-        border-radius: 6px;
-        text-align: right;
-        text-shadow: none;
-    }
-    .admin-menu-wrapper .dropdown-list a:hover {
-        margin: 0;
-        padding: 9px 11px;
-        background: #dbeafe;
     }
     .admin-panel-nav {
         display: flex;
@@ -162,29 +96,110 @@
         white-space: nowrap;
         border: 0;
     }
-    /* Only apply selected/hover styling to header-right links and dropdown menu items */
-    .main-header .header-right a:hover,
-    .main-header .header-right a.selected,
-    #futuresMenu a:hover,
-    #spotMenu a:hover,
-    #adminMenu a:hover {
-        color: #020202;
+    .main-header .equity {
+        font-weight: bold;
+        color: var(--primary-color);
+    }
+
+    .main-header {
+        background: rgba(71, 85, 105, .3);
+        border-bottom: 1px solid rgba(255, 255, 255, .18);
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
+        backdrop-filter: blur(20px) saturate(140%);
+        -webkit-backdrop-filter: blur(20px) saturate(140%);
+    }
+    .main-header .nav-links > a,
+    .main-header .nav-links > div > a,
+    .main-header .nav-links > div > button,
+    .main-header .header-right > a {
+        display: inline-flex;
+        position: relative;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 12px;
+        border: 0;
+        border-radius: 9px;
+        color: #f1f5f9;
+        font: inherit;
+        font-size: .9rem;
+        font-weight: 600;
+        line-height: 1.5;
+        white-space: nowrap;
+        text-shadow: none;
+        transition: color .25s ease, text-shadow .25s ease;
+    }
+    .main-header .nav-links > a:hover,
+    .main-header .nav-links > div > a:hover,
+    .main-header .nav-links > div > button:hover,
+    .main-header .header-right > a:hover {
+        color: #ffb86b;
+        background: transparent;
+        text-shadow: 0 0 10px rgba(255, 145, 46, .55);
     }
     .main-header .nav-links > a.selected,
     .main-header .nav-links > div > a.selected,
     .main-header .nav-links > div > button.selected,
+    .main-header .header-right > a.selected {
+        color: #ffb86b;
+        background: transparent;
+        box-shadow: none;
+        text-shadow: 0 0 10px rgba(255, 145, 46, .55);
+    }
+    .main-header .nav-chevron {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: .75;
+        transition: transform .18s ease;
+    }
+    .main-header [aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
+    .main-header .dropdown-list {
+        top: calc(100% + 8px);
+        left: auto;
+        right: 0;
+        min-width: 225px;
+        margin: 0;
+        padding: 6px;
+        border: 1px solid rgba(148, 163, 184, .2);
+        border-radius: 12px;
+        background: rgba(71, 85, 105, .95);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        box-shadow: 0 16px 35px rgba(2, 6, 23, .35);
+    }
+    .main-header .dropdown-list a {
+        margin: 0;
+        padding: 10px 12px;
+        border-radius: 7px;
+        color: #cbd5e1;
+        font-size: .88rem;
+        font-weight: 500;
+        text-align: right;
+        text-shadow: none;
+        transition: color .25s ease, text-shadow .25s ease;
+    }
+    .main-header .dropdown-list a:hover {
+        margin: 0;
+        padding: 10px 12px;
+        color: #ffb86b;
+        background: transparent;
+        text-shadow: 0 0 10px rgba(255, 145, 46, .55);
+        transition: color .25s ease, text-shadow .25s ease;
+    }
     .main-header .dropdown-list a.selected {
-        background: var(--primary-color);
-        color: #020202;
-        border-radius: 6px;
+        color: #ffb86b;
+        background: transparent;
+        text-shadow: 0 0 10px rgba(255, 145, 46, .55);
     }
-    /* Dropdown toggle links have different hover effect */
-    .nav-links > div > a:hover {
-        color: #333;
-    }
-    .main-header .equity {
-        font-weight: bold;
-        color: var(--primary-color);
+    .main-header a:focus-visible,
+    .main-header button:focus-visible {
+        outline: 2px solid #67e8f9;
+        outline-offset: 2px;
     }
 
     /* Mobile Sticky Footer */
@@ -214,7 +229,14 @@
         cursor: pointer;
     }
     .mobile-footer-nav a.selected {
-        color: var(--primary-color); /* Highlight color for selected mobile icon */
+        color: #036e80;
+        font-weight: 700;
+    }
+    .mobile-footer-nav a.selected .icon {
+        padding: 3px 12px;
+        margin-bottom: 0;
+        border-radius: 10px;
+        background: #cffafe;
     }
     .mobile-footer-nav .icon {
         font-size: 22px;
@@ -280,7 +302,7 @@
 
         <!-- Futures Trading Menu -->
         <div style="display: inline-block; position: relative; margin: 0 15px;">
-            <a href="#" onclick="toggleFuturesMenu(event)">معاملات آتی ▼</a>
+            <a href="#" onclick="toggleFuturesMenu(event)" aria-expanded="false" aria-controls="futuresMenu">معاملات آتی <svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
             <div id="futuresMenu" class="dropdown-list">
                 <a href="{{ route('futures.orders') }}">تاریخچه سفارش‌ها</a>
                 <a href="{{ route('futures.pnl_history') }}">سود و زیان</a>
@@ -293,7 +315,7 @@
 
         <!-- Strategies Menu -->
         <div style="display: inline-block; position: relative; margin: 0 15px;">
-            <a href="#" onclick="toggleStrategiesMenu(event)">استراتژی‌ها ▼</a>
+            <a href="#" onclick="toggleStrategiesMenu(event)" aria-expanded="false" aria-controls="strategiesMenu">استراتژی‌ها <svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
             <div id="strategiesMenu" class="dropdown-list">
                 <a href="{{ route('strategies.macd') }}">MACD Strategy</a>
                 <a href="{{ route('strategies.funding') }}">تحلیل فاندینگ و اوپن اینترست</a>
@@ -307,7 +329,7 @@
         @if(!auth()->user()?->isInvestor())
             <!-- Spot Trading Menu -->
             <div style="display: inline-block; position: relative; margin: 0 15px;">
-                <a href="#" onclick="toggleSpotMenu(event)">معاملات اسپات ▼</a>
+                <a href="#" onclick="toggleSpotMenu(event)" aria-expanded="false" aria-controls="spotMenu">معاملات اسپات <svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
                 <div id="spotMenu" class="dropdown-list">
                     <a href="{{ route('spot.orders.view') }}">سفارش‌های اسپات</a>
                     <a href="{{ route('spot.order.create.view') }}">سفارش اسپات جدید</a>
@@ -315,13 +337,13 @@
             </div>
 
             <!-- API Documentation Link -->
-            <a href="{{ route('api.documentation') }}" style="margin: 0 15px; color: #667eea; font-weight: 600;" title="مستندات API">API مستندات</a>
+            <a href="{{ route('api.documentation') }}" style="margin: 0 15px;" title="مستندات API">مستندات API</a>
         @endif
 
         @if(auth()->user()?->isAdmin())
         <!-- Admin Menu (only for admin users) -->
         <div class="admin-menu-wrapper" style="display: inline-block; position: relative; margin: 0 7px;">
-            <button type="button" class="admin-menu-toggle" id="adminMenuToggle" aria-expanded="false" aria-controls="adminMenu" onclick="toggleAdminMenu(event)">مدیریت <span aria-hidden="true">▾</span></button>
+            <button type="button" class="admin-menu-toggle" id="adminMenuToggle" aria-expanded="false" aria-controls="adminMenu" onclick="toggleAdminMenu(event)">مدیریت <svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div id="adminMenu" class="dropdown-list">
                 <a href="{{ route('admin.pending-users') }}">کاربران در انتظار</a>
                 <a href="{{ route('admin.all-users') }}">همه کاربران</a>
@@ -451,6 +473,7 @@
 
             if (!spotMenuToggle && spotMenu) {
                 spotMenu.style.display = 'none';
+                document.querySelector('[aria-controls="spotMenu"]')?.setAttribute('aria-expanded', 'false');
             }
 
             if (!adminMenuToggle && adminMenu) {
@@ -460,10 +483,12 @@
 
             if (!futuresMenuToggle && futuresMenu) {
                 futuresMenu.style.display = 'none';
+                document.querySelector('[aria-controls="futuresMenu"]')?.setAttribute('aria-expanded', 'false');
             }
 
             if (!strategiesMenuToggle && strategiesMenu) {
                 strategiesMenu.style.display = 'none';
+                document.querySelector('[aria-controls="strategiesMenu"]')?.setAttribute('aria-expanded', 'false');
             }
         });
 
@@ -485,6 +510,7 @@
         event.stopPropagation();
         const menu = document.getElementById('spotMenu');
         menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        event.currentTarget.setAttribute('aria-expanded', String(menu.style.display !== 'none'));
     }
 
     function toggleAdminMenu(event) {
@@ -501,6 +527,7 @@
         event.stopPropagation();
         const menu = document.getElementById('futuresMenu');
         menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        event.currentTarget.setAttribute('aria-expanded', String(menu.style.display !== 'none'));
     }
 
     function toggleStrategiesMenu(event) {
@@ -508,6 +535,7 @@
         event.stopPropagation();
         const menu = document.getElementById('strategiesMenu');
         menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        event.currentTarget.setAttribute('aria-expanded', String(menu.style.display !== 'none'));
     }
 
     function toggleDropUpMenu() {

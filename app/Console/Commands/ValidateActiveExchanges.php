@@ -148,6 +148,14 @@ class ValidateActiveExchanges extends Command
     {
         $this->line("\nValidating {$exchange->exchange_display_name} for {$exchange->user->email}...");
         
+        if (in_array($exchange->exchange_name, ['lighter', 'aster'], true)) {
+            $connected = app(\App\Services\DecentralizedExchanges\ConnectionValidator::class)->validate($exchange);
+            $exchange->update(['validation_results' => ['connection' => $connected], 'last_validation_at' => now()]);
+            if (!$connected) throw new \RuntimeException('DEX connection validation failed.');
+            $this->line('  Connection verified; trading permissions were not inferred.');
+            return;
+        }
+
         $exchangeService = ExchangeFactory::createForUserExchangeWithCredentialType($exchange, 'real');
         
         $validation = $exchangeService->validateAPIAccess();

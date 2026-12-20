@@ -6,11 +6,17 @@ use App\Models\ExchangeAvailability;
 use App\Models\ManagedMarket;
 use App\Services\BybitCandles;
 use Illuminate\Console\Command;
+use App\Services\DecentralizedExchanges\Providers;
+use App\Services\DecentralizedExchanges\Candles\ReconciliationProvider;
 
 class StreamPrices extends Command
 {
+    private array $asterSymbols = [];
+    private int $asterDiscoveryAt = 0;
+    private array $lighterMarkets = [];
+    private int $lighterDiscoveryAt = 0;
     protected $signature = 'prices:stream';
-    protected $description = 'Stream public Bybit and WEEX futures candles until stopped';
+    protected $description = 'Stream public futures candles until stopped';
 
     public function handle(BybitCandles $store): int
     {
@@ -39,7 +45,8 @@ class StreamPrices extends Command
                             continue 2;
                         }
                         foreach (json_decode($line, true, flags: JSON_THROW_ON_ERROR) as $event) {
-                            if (in_array($event['symbol'], $markets[$event['exchange'] ?? ''] ?? [], true)) {
+                            $subscriptions = $markets[$event['exchange'] ?? ''] ?? [];
+                            if (($event['exchange'] ?? '') === 'lighter' ? array_key_exists($event['symbol'] ?? '', $subscriptions) : in_array($event['symbol'] ?? '', $subscriptions, true)) {
                                 $store->record($event);
                                 $delay = 1;
                             }
@@ -66,6 +73,33 @@ class StreamPrices extends Command
         $markets = [];
         foreach (['bybit', 'weex'] as $exchange) {
             if (ExchangeAvailability::enabled($exchange)) $markets[$exchange] = $symbols;
+        }
+        if (Providers::enabled('aster')) {
+            if (time() - $this->asterDiscoveryAt >= 300) {
+                $this->asterDiscoveryAt = time();
+                try {
+                    $provider = ReconciliationProvider::discover('aster');
+                    $this->asterSymbols = array_values(array_filter($symbols, fn ($symbol) => $provider->supports($symbol)));
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            }
+            $supported = array_values(array_intersect($symbols, $this->asterSymbols));
+            if ($supported) $markets['aster'] = $supported;
+        }
+        if (Providers::enabled('lighter')) {
+            if (time() - $this->lighterDiscoveryAt >= 300) {
+                $this->lighterDiscoveryAt = time();
+                try {
+                    $provider = ReconciliationProvider::discover('lighter');
+                    $this->lighterMarkets = [];
+                    foreach ($symbols as $symbol) if ($provider->supports($symbol)) $this->lighterMarkets[$symbol] = $provider->marketId($symbol);
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            }
+            $supported = array_intersect_key($this->lighterMarkets, array_flip($symbols));
+            if ($supported) $markets['lighter'] = $supported;
         }
         return $markets;
     }

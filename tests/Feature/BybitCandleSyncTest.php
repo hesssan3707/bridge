@@ -15,6 +15,102 @@ use Tests\TestCase;
 
 class BybitCandleSyncTest extends TestCase
 {
+    public function test_chart_uses_default_dex_candles_and_utc_history(): void
+    {
+        config(['app.timezone' => 'Asia/Tehran']);
+        foreach (['aster', 'lighter'] as $provider) {
+            DB::table('disabled_exchanges')->where('name', 'dex:'.$provider)->delete();
+            foreach ([1700000000, 1700000300] as $timestamp) {
+                Price::create(['exchange' => $provider, 'market' => 'BTCUSDT', 'timeframe' => '5m', 'source' => 'test',
+                    'open' => 10, 'high' => 12, 'low' => 9, 'price' => 11, 'timestamp' => gmdate('Y-m-d H:i:s', $timestamp)]);
+            }
+            $user = new \App\Models\User(['role' => 'user']);
+            $user->setRelation('defaultExchange', new UserExchange(['exchange_name' => $provider, 'is_active' => true]));
+            $request = \Illuminate\Http\Request::create('/', 'GET', ['symbol' => 'BTCUSDT', 'timeframe' => '5m', 'before' => 1700000300]);
+            $request->setUserResolver(fn () => $user);
+            $data = app(\App\Http\Controllers\FuturesController::class)->marketChartData($request)->getData(true)['data'];
+            $this->assertSame($provider, $data['exchange']);
+            $this->assertSame([1700000000], array_column($data['candles'], 'time'));
+        }
+    }
+
+    public function test_scheduled_command_reconciles_lighter_into_shared_prices(): void
+    {
+        DB::table('disabled_exchanges')->insert(['name' => 'bybit']);
+        DB::table('disabled_exchanges')->where('name', 'dex:lighter')->delete();
+        ManagedMarket::create(['symbol' => 'BTCUSDT', 'is_active' => true]);
+        $closed = (intdiv(time(), 60) - 1) * 60000;
+        Http::fake(function ($request) use ($closed) {
+            if (str_contains($request->url(), '/orderBooks')) {
+                return Http::response(['code' => 200, 'order_books' => [['symbol' => 'BTC', 'market_id' => 7, 'market_type' => 'perp', 'status' => 'active']]]);
+            }
+            if (str_contains($request->url(), '/candles')) {
+                return Http::response(['code' => 200, 'c' => $request['resolution'] === '1m'
+                    ? [['t' => $closed, 'o' => 10, 'h' => 12, 'l' => 9, 'c' => 11]] : []]);
+            }
+            return Http::response([], 404);
+        });
+
+        $this->artisan('prices:save')->assertExitCode(0);
+        $this->assertDatabaseHas('prices', ['exchange' => 'lighter', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 11]);
+    }
+
+    public function test_scheduled_command_reconciles_aster_into_shared_prices(): void
+    {
+        DB::table('disabled_exchanges')->insert(['name' => 'bybit']);
+        DB::table('disabled_exchanges')->where('name', 'dex:aster')->delete();
+        ManagedMarket::create(['symbol' => 'BTCUSDT', 'is_active' => true]);
+        $closed = (intdiv(time(), 60) - 1) * 60000;
+        Http::fake(function ($request) use ($closed) {
+            if (str_contains($request->url(), '/exchangeInfo')) {
+                return Http::response(['symbols' => [['symbol' => 'BTCUSDT', 'status' => 'TRADING', 'contractType' => 'PERPETUAL']]]);
+            }
+            if (str_contains($request->url(), '/klines')) {
+                return Http::response($request['interval'] === '1m' ? [[$closed, '10', '12', '9', '11']] : []);
+            }
+            return Http::response([], 404);
+        });
+
+        $this->artisan('prices:save')->assertExitCode(0);
+        $this->assertDatabaseHas('prices', ['exchange' => 'aster', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 11]);
+    }
+
+    public function test_aster_stream_respects_its_own_availability_setting(): void
+    {
+        ManagedMarket::create(['symbol' => 'BTCUSDT', 'is_active' => true]);
+        DB::table('disabled_exchanges')->where('name', 'dex:aster')->delete();
+        $minute = intdiv(time(), 60) * 60;
+        $event = ['exchange' => 'aster', 'symbol' => 'BTCUSDT', 'ts' => time() * 1000, 'bar' => [
+            'start' => $minute * 1000, 'open' => '100', 'high' => '105', 'low' => '99', 'close' => '104',
+        ]];
+        (new BybitCandles)->record($event);
+        $this->assertDatabaseHas('prices', ['exchange' => 'aster', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 104]);
+
+        DB::table('disabled_exchanges')->insert(['name' => 'dex:aster']);
+        $event['bar']['close'] = '103';
+        $event['ts']++;
+        (new BybitCandles)->record($event);
+        $this->assertDatabaseHas('prices', ['exchange' => 'aster', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 104]);
+    }
+
+    public function test_lighter_stream_stores_candles_and_respects_availability(): void
+    {
+        ManagedMarket::create(['symbol' => 'BTCUSDT', 'is_active' => true]);
+        DB::table('disabled_exchanges')->where('name', 'dex:lighter')->delete();
+        $minute = intdiv(time(), 60) * 60;
+        $event = ['exchange' => 'lighter', 'symbol' => 'BTCUSDT', 'ts' => time() * 1000, 'bar' => [
+            'start' => $minute * 1000, 'open' => '100', 'high' => '105', 'low' => '99', 'close' => '104',
+        ]];
+        (new BybitCandles)->record($event);
+        $this->assertDatabaseHas('prices', ['exchange' => 'lighter', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 104]);
+
+        DB::table('disabled_exchanges')->insert(['name' => 'dex:lighter']);
+        $event['bar']['close'] = '103';
+        $event['ts']++;
+        (new BybitCandles)->record($event);
+        $this->assertDatabaseHas('prices', ['exchange' => 'lighter', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'price' => 104]);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -36,6 +132,7 @@ class BybitCandleSyncTest extends TestCase
             $table->string('name')->primary();
         });
         DB::table('disabled_exchanges')->insert(['name' => 'weex']);
+        DB::table('disabled_exchanges')->insert([['name' => 'dex:lighter'], ['name' => 'dex:aster']]);
         $schema->create('prices', function (Blueprint $table): void {
             $table->id();
             $table->string('exchange');

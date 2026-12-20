@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Exchanges\ExchangeFactory;
 use App\Services\Exchanges\ExchangeApiServiceInterface;
+use App\Services\DecentralizedExchanges\Trading\BalanceView;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -28,11 +29,17 @@ class WalletBalanceController extends Controller
     /**
      * Display mobile balance page with spot and perpetual balances
      */
-    public function balance()
+    public function balance(Request $request)
     {
+        $selectedDex = null;
+        if ($request->filled('exchange_id')) {
+            abort_if($request->user()->isInvestor(), 403);
+            $selectedDex = $request->user()->exchanges()->whereKey($request->query('exchange_id'))
+                ->whereIn('exchange_name', ['aster', 'lighter'])->where('is_active', true)->where('status', 'approved')->firstOrFail();
+        }
         try {
             $user = auth()->user();
-            $currentExchange = $user->getCurrentExchange();
+            $currentExchange = $selectedDex ?? $user->getCurrentExchange();
 
             $exchangeInfo = [
                 'name' => $currentExchange->exchange_name ?? 'Unknown',
@@ -65,6 +72,16 @@ class WalletBalanceController extends Controller
                 // Spot is empty for investors
                 $spotTotalEquity = 0;
                 $spotBalances = [];
+            } elseif ($selectedDex) {
+                try {
+                    $snapshot = app(BalanceView::class)->read($selectedDex);
+                    $perpetualBalances = $snapshot['balances'];
+                    $perpetualTotalEquity = $snapshot['total'];
+                    $spotError = 'اطلاعات موجودی اسپات برای این حساب در دسترس نیست.';
+                } catch (\Throwable $exception) {
+                    $perpetualError = 'دریافت موجودی صرافی ناموفق بود.';
+                    $perpetualTotalEquity = null;
+                }
             } else {
                 $exchangeService = $this->getExchangeService();
 

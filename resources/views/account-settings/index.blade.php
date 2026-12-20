@@ -177,6 +177,11 @@
             box-shadow: 0 0 0 2px rgba(59,130,246,0.20);
         }
 
+        .account-settings .form-control::placeholder {
+            color: #cbd5e1;
+            opacity: 1;
+        }
+
         select.form-control option,
         select.form-control optgroup {
             background-color: #ffffff;
@@ -209,15 +214,6 @@
             flex-wrap: wrap;
             justify-content: flex-start;
             margin-top: 14px;
-        }
-
-        .warning-box {
-            border: 1px solid rgba(255,193,7,0.45);
-            background: rgba(255,193,7,0.12);
-            color: rgba(255,240,200,0.95);
-            padding: 12px 14px;
-            border-radius: 12px;
-            margin-bottom: 12px;
         }
 
         .muted {
@@ -559,8 +555,8 @@
                                 </div>
 
                                 @if($strictModeActive)
-                                    <div class="alert alert-success">
-                                        <div style="font-weight:900;">حالت سخت‌گیرانه آتی فعال است</div>
+                                    <div class="warning-box">
+                                        <h4>حالت سخت‌گیرانه آتی فعال است</h4>
                                         @if(isset($user->future_strict_mode_activated_at) && $user->future_strict_mode_activated_at)
                                             <div class="muted" style="margin-top:6px;">تاریخ فعال‌سازی: {{ $user->future_strict_mode_activated_at->format('Y/m/d H:i') }}</div>
                                         @endif

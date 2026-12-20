@@ -74,6 +74,9 @@ Artisan::command('prices:prune-logs', function () {
 
 Schedule::command('prices:prune-logs')->dailyAt('00:10')->withoutOverlapping();
 
+Schedule::command('spot:lifecycle')->everyMinute()->withoutOverlapping();
+Schedule::command('demo:spot:lifecycle')->everyMinute()->withoutOverlapping();
+
 Artisan::command('economic-news:prune', function () {
     $deleted = DB::table('economic_news')->where('event_at', '<', now()->utc()->subMonth())->delete();
     $this->info("Deleted {$deleted} expired economic news events.");
