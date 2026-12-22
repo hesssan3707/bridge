@@ -31,15 +31,17 @@ class WalletBalanceController extends Controller
      */
     public function balance(Request $request)
     {
-        $selectedDex = null;
+        $selectedExchange = null;
         if ($request->filled('exchange_id')) {
             abort_if($request->user()->isInvestor(), 403);
-            $selectedDex = $request->user()->exchanges()->whereKey($request->query('exchange_id'))
-                ->whereIn('exchange_name', ['aster', 'lighter'])->where('is_active', true)->where('status', 'approved')->firstOrFail();
+            $selectedExchange = $request->user()->exchanges()->whereKey($request->query('exchange_id'))
+                ->where('is_active', true)->where('status', 'approved')->firstOrFail();
         }
         try {
             $user = auth()->user();
-            $currentExchange = $selectedDex ?? $user->getCurrentExchange();
+            $currentExchange = $selectedExchange ?? $user->getCurrentExchange();
+            $selectedDex = $currentExchange && in_array($currentExchange->exchange_name, ['aster', 'lighter'], true)
+                ? $currentExchange : null;
 
             $exchangeInfo = [
                 'name' => $currentExchange->exchange_name ?? 'Unknown',
@@ -82,8 +84,18 @@ class WalletBalanceController extends Controller
                     $perpetualError = 'دریافت موجودی صرافی ناموفق بود.';
                     $perpetualTotalEquity = null;
                 }
+                try {
+                    $spotBalances = app(\App\Services\DecentralizedExchanges\Trading\DexSpotBalance::class)->read($currentExchange);
+                    $spotTotalEquity = null;
+                    $spotError = null;
+                } catch (\Throwable $exception) {
+                    $spotError = 'دریافت موجودی اسپات ناموفق بود.';
+                    $spotTotalEquity = null;
+                }
             } else {
-                $exchangeService = $this->getExchangeService();
+                $exchangeService = $selectedExchange
+                    ? ExchangeFactory::createForUserExchange($selectedExchange)
+                    : $this->getExchangeService();
 
                 // Try to get spot balances
                 try {
@@ -197,6 +209,14 @@ class WalletBalanceController extends Controller
                         }
                     }
                 }
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'exchange' => $currentExchange->exchange_display_name,
+                    'spot' => ['total' => $spotTotalEquity, 'balances' => $spotBalances, 'error' => $spotError],
+                    'perpetual' => ['total' => $perpetualTotalEquity, 'balances' => $perpetualBalances, 'error' => $perpetualError],
+                ], ($spotError || $perpetualError) && !$spotBalances && !$perpetualBalances ? 502 : 200);
             }
 
             return view('balance.balance', compact(

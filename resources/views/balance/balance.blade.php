@@ -190,7 +190,7 @@
                     <div class="balance-card">
                         <div class="balance-header spot">
                             <div class="total-equity">
-                                ${{ number_format($spotTotalEquity ?? 0, 2) }}
+                                @if($spotTotalEquity === null) — @else ${{ number_format($spotTotalEquity, 2) }} @endif
                             </div>
                         </div>
                         <div class="balance-content">

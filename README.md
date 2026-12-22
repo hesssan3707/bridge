@@ -23,7 +23,7 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 ## Runtime requirements
 
-This project targets PHP 8.5.13 (PHP 8.5 series) and MySQL 9.7.4 LTS. Laravel 13 supports MySQL 5.7 and newer.
+This project targets PHP 8.5.13 or newer in the PHP 8.x series and MySQL 9.7.4 LTS. Laravel 13 supports MySQL 5.7 and newer.
 
 Aster account validation and its experimental signed trading client run in PHP and require the GMP extension and Composer dependencies. Lighter ECDSA API key validation also runs in PHP, but validation of legacy Schnorr keys and the experimental Lighter trading client still require Python and the official Lighter SDK; these functions are unavailable on a PHP-only server. Install its dependencies with `python -m pip install --target storage/app/dex-python -r requirements-dex.txt` and set `DEX_PYTHON` if using that temporary integration. Candle streaming requires Node.js.
 

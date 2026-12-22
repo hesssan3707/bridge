@@ -45,10 +45,24 @@ class ProfileController extends Controller
             $currentExchange = $defaultExchange;
             
             try {
-                $exchangeService = $this->exchangeFactory->createForUserExchange($defaultExchange);
-
-
                 $name = $defaultExchange->exchange_name;
+                if (in_array($name, ['aster', 'lighter'], true)) {
+                    $snapshot = app(\App\Services\DecentralizedExchanges\Trading\BalanceView::class)->read($defaultExchange);
+                    if ($name === 'lighter') {
+                        $totalEquity = number_format((float) $snapshot['total'], 2);
+                        $totalBalance = number_format((float) ($snapshot['balances'][0]['walletBalance'] ?? 0), 2);
+                    } else {
+                        $usdtBalance = collect($snapshot['balances'])->firstWhere('coin', 'USDT');
+                        if ($usdtBalance) {
+                            $totalEquity = number_format((float) $usdtBalance['walletBalance'], 2);
+                            $totalBalance = number_format((float) ($usdtBalance['availableToWithdraw'] ?? $usdtBalance['walletBalance']), 2);
+                        }
+                    }
+                    $exchangeService = null;
+                } else {
+                    $exchangeService = $this->exchangeFactory->createForUserExchange($defaultExchange);
+                }
+
                 $equityNumeric = null;
                 $walletNumeric = null;
 
@@ -94,13 +108,15 @@ class ProfileController extends Controller
                         }
                     } else {
                         // Fallback to generic if available
-                        $account = $exchangeService->getAccountBalance();
-                        if ($account && isset($account['success']) && $account['success']) {
-                            if (isset($account['total'])) {
-                                $equityNumeric = (float) $account['total'];
-                            }
-                            if (isset($account['available'])) {
-                                $walletNumeric = (float) $account['available'];
+                        if ($exchangeService) {
+                            $account = $exchangeService->getAccountBalance();
+                            if ($account && isset($account['success']) && $account['success']) {
+                                if (isset($account['total'])) {
+                                    $equityNumeric = (float) $account['total'];
+                                }
+                                if (isset($account['available'])) {
+                                    $walletNumeric = (float) $account['available'];
+                                }
                             }
                         }
                     }

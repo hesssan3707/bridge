@@ -554,8 +554,10 @@
                     <div class="exchange-actions">
                         <div class="action-buttons">
                             @if(!auth()->user()?->isInvestor())
-                                @if($exchange->is_active && $exchange->status === 'approved' && in_array($exchange->exchange_name, ['aster', 'lighter'], true))
-                                    <a href="{{ route('balance', ['exchange_id' => $exchange->id]) }}" class="btn btn-info">مشاهده موجودی</a>
+                                @if($exchange->is_active && $exchange->status === 'approved')
+                                    <button type="button" class="btn btn-info dex-balance-open"
+                                            data-url="{{ route('balance', ['exchange_id' => $exchange->id]) }}"
+                                            data-name="{{ $exchange->exchange_display_name }}">مشاهده موجودی</button>
                                 @endif
                                 @if($exchange->is_active || $exchange->status === 'rejected')
                                     <a href="{{ route('exchanges.edit', $exchange) }}" class="btn btn-warning">
@@ -610,6 +612,18 @@
 </div>
 
 @if(!auth()->user()?->isInvestor())
+    <div id="dexBalanceModal" class="alert-modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="dexBalanceTitle">
+        <div class="alert-modal-container">
+            <div class="alert-modal-content">
+                <div class="alert-modal-header">
+                    <div class="alert-modal-icon"><i class="fas fa-wallet" aria-hidden="true"></i></div>
+                    <h3 id="dexBalanceTitle">موجودی صرافی</h3>
+                    <button type="button" class="alert-modal-close" aria-label="بستن" id="dexBalanceClose"><i class="fas fa-times" aria-hidden="true"></i></button>
+                </div>
+                <div class="alert-modal-body" id="dexBalanceContent" aria-live="polite">در حال دریافت موجودی...</div>
+            </div>
+        </div>
+    </div>
     <div id="exchangeFeesModal" class="alert-modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="exchangeFeesTitle">
         <div class="alert-modal-container">
             <div class="alert-modal-content">
@@ -639,6 +653,63 @@
 @endif
 
 <script>
+const dexBalanceModal = document.getElementById('dexBalanceModal');
+if (dexBalanceModal) {
+    const dexBalanceContent = document.getElementById('dexBalanceContent');
+    const dexBalanceTitle = document.getElementById('dexBalanceTitle');
+    let dexBalanceTrigger = null;
+    const closeDexBalance = () => {
+        dexBalanceModal.classList.remove('show');
+        dexBalanceModal.style.display = 'none';
+        dexBalanceTrigger?.focus();
+    };
+    document.querySelectorAll('.dex-balance-open').forEach(button => button.addEventListener('click', async () => {
+        dexBalanceTrigger = button;
+        dexBalanceTitle.textContent = `موجودی ${button.dataset.name}`;
+        dexBalanceContent.textContent = 'در حال دریافت موجودی...';
+        dexBalanceModal.style.display = 'flex';
+        requestAnimationFrame(() => dexBalanceModal.classList.add('show'));
+        try {
+            const response = await fetch(button.dataset.url, { headers: { 'Accept': 'application/json' } });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'دریافت موجودی ناموفق بود.');
+            dexBalanceContent.replaceChildren();
+            [['کیف پول اسپات', data.spot], ['کیف پول آتی', data.perpetual]].forEach(([label, wallet]) => {
+                const section = document.createElement('section');
+                const heading = document.createElement('h4');
+                heading.textContent = label;
+                section.append(heading);
+                if (wallet?.total !== null && wallet?.total !== undefined) {
+                    const total = document.createElement('p');
+                    total.textContent = `ارزش کل: ${Number(wallet.total).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+                    section.append(total);
+                }
+                const balances = wallet?.balances || [];
+                if (balances.length) {
+                    balances.forEach(item => {
+                        const row = document.createElement('p');
+                        const currency = item.currency || item.coin || '—';
+                        row.textContent = `${currency}: ${Number(item.walletBalance).toLocaleString('en-US', { maximumFractionDigits: 8 })}`;
+                        section.append(row);
+                    });
+                } else {
+                    const empty = document.createElement('p');
+                    empty.textContent = wallet?.error || 'موجودی‌ای یافت نشد.';
+                    section.append(empty);
+                }
+                dexBalanceContent.append(section);
+            });
+        } catch (error) {
+            dexBalanceContent.textContent = error.message || 'دریافت موجودی ناموفق بود.';
+        }
+    }));
+    document.getElementById('dexBalanceClose').addEventListener('click', closeDexBalance);
+    dexBalanceModal.addEventListener('click', event => { if (event.target === dexBalanceModal) closeDexBalance(); });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && dexBalanceModal.style.display !== 'none') closeDexBalance();
+    });
+}
+
 const exchangeFeesModal = document.getElementById('exchangeFeesModal');
 if (exchangeFeesModal) {
     const exchangeFeesForm = document.getElementById('exchangeFeesForm');
