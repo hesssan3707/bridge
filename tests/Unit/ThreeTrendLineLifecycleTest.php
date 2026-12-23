@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 
 class ThreeTrendLineLifecycleTest extends TestCase
 {
-    public function test_open_candle_cannot_cross_the_third_line_or_expire_the_zone(): void
+    public function test_open_candle_cannot_expire_the_zone(): void
     {
         foreach (['sell', 'buy'] as $direction) {
             $context = $this->context();
@@ -32,74 +32,59 @@ class ThreeTrendLineLifecycleTest extends TestCase
             $validity->method('evaluate')->willReturn(['valid' => true, 'contacts' => 2, 'coverage' => 0.5]);
             $service = new ThreeTrendLineZone($validity);
             $zone = $service->apply($context, [])['trend_line_zones'][0];
-            $this->assertFalse($zone['third_break_crossed']);
             $this->assertFalse($zone['expired']);
             $context['now'] = 860;
             $zone = $service->apply($context, [])['trend_line_zones'][0];
-            $this->assertTrue($zone['third_break_crossed']);
             $this->assertTrue($zone['expired']);
         }
     }
 
-    public function test_line_start_order_is_checked_independently_of_line_lengths(): void
+    public function test_line_start_order_uses_first_valid_contact(): void
     {
         $context = $this->context();
+        foreach ([1 => 250, 2 => 200, 3 => 440] as $id => $firstContact) {
+            $context['line_validations'][$id] = ['valid' => true, 'contacts' => 2, 'first_contact' => $firstContact, 'representatives' => [['time' => $firstContact], ['time' => $firstContact + 60]]];
+        }
         $service = new ThreeTrendLineZone();
         $result = $service->apply($context, []);
+        $this->assertFalse($result['trend_line_diagnostics']['directions']['sell']['combinations'][0]['start_order']);
+        $context['line_validations'][1]['first_contact'] = 100;
+        $context['line_validations'][1]['representatives'] = [['time' => 100], ['time' => 160]];
+        $result = $service->apply($context, []);
         $this->assertTrue($result['trend_line_diagnostics']['directions']['sell']['combinations'][0]['start_order']);
-        $context['shapes'][0]['start_time'] = 250;
-        $context['shapes'][0]['start_price'] = 85;
+        $context['line_validations'][1]['first_contact'] = 200;
         $result = $service->apply($context, []);
         $this->assertFalse($result['trend_line_diagnostics']['directions']['sell']['combinations'][0]['start_order']);
-        $this->assertSame([], $result['trend_line_zones']);
     }
 
-    public function test_confirmed_third_line_is_deleted_only_after_a_closed_return_candle(): void
+    public function test_invalid_second_or_third_line_removes_zone_without_deleting_shapes(): void
     {
-        foreach (['sell', 'buy'] as $direction) {
-            $context = $this->context();
-            $context['shapes'][2]['third_break_confirmed'] = true;
-            $context['shapes'][2]['third_break_confirmed_at'] = 860;
-            $context['shapes'][2]['third_break_timeframe'] = '1m';
-            $context['candles'][] = ['time' => 860, 'open' => 157, 'high' => 160, 'low' => 155, 'close' => 158];
-            if ($direction === 'buy') {
-                foreach ($context['shapes'] as &$shape) {
-                    $shape['start_price'] = 300 - $shape['start_price'];
-                    $shape['end_price'] = 300 - $shape['end_price'];
-                }
-                unset($shape);
-                foreach ($context['candles'] as &$candle) {
-                    [$candle['high'], $candle['low']] = [300 - $candle['low'], 300 - $candle['high']];
-                    $candle['open'] = 300 - $candle['open'];
-                    $candle['close'] = 300 - $candle['close'];
-                }
-                unset($candle);
-            }
-            $service = new ThreeTrendLineZone();
-            $this->assertSame([], $service->apply($context, [])['deleted_trend_line_ids']);
-            $context['now'] = 1000;
-            $rejected = $context;
-            $rejected['shapes'][2]['third_break_confirmed'] = false;
-            $this->assertSame([], $service->apply($rejected, [])['deleted_trend_line_ids']);
-            $otherFrame = $context;
-            $otherFrame['shapes'][2]['third_break_timeframe'] = '5m';
-            $this->assertSame([], $service->apply($otherFrame, [])['deleted_trend_line_ids']);
-            $result = $service->apply($context, []);
-            $this->assertSame([3], $result['deleted_trend_line_ids']);
+        $context = $this->context();
+        foreach ([1 => 0, 2 => 200, 3 => 440] as $id => $start) {
+            $context['line_validations'][$id] = ['valid' => true, 'contacts' => 2, 'first_contact' => $start, 'representatives' => [['time' => $start], ['time' => $start + 60]]];
+        }
+        $service = new ThreeTrendLineZone();
+        $this->assertCount(1, $service->apply($context, [])['trend_line_zones']);
+        foreach ([2, 3] as $id) {
+            $broken = $context;
+            $broken['line_validations'][$id]['valid'] = false;
+            $broken['line_validations'][$id]['broken'] = true;
+            $result = $service->apply($broken, []);
             $this->assertSame([], $result['trend_line_zones']);
+            $this->assertSame([], $result['deleted_trend_line_ids']);
+            $this->assertTrue(collect($result['trend_line_quality'])->firstWhere('id', $id)['broken']);
         }
     }
-
     public function test_simulated_price_scores_a_pending_zone_without_changing_real_break_state(): void
     {
         $context = $this->context();
         array_pop($context['candles']);
-        $service = new ThreeTrendLineZone();
+        $service = $this->serviceWithValidLines();
         $this->assertFalse($service->apply($context, [])['trend_line_zones'][0]['in_analysis_range']);
         $context['simulation_price'] = 136;
         $simulated = $service->apply($context, []);
         $this->assertSame('sell', $simulated['signal']);
-        $this->assertSame(5, $simulated['scores']['sell']);
+        $this->assertSame(3, $simulated['scores']['sell']);
         unset($context['simulation_price']);
         $this->assertFalse($service->apply($context, [])['trend_line_zones'][0]['in_analysis_range']);
     }
@@ -123,7 +108,7 @@ class ThreeTrendLineLifecycleTest extends TestCase
                 }
                 unset($candle);
             }
-            $result = (new ThreeTrendLineZone())->apply($context, []);
+            $result = $this->serviceWithValidLines()->apply($context, []);
             $this->assertCount(1, $result['trend_line_zones']);
             $zone = $result['trend_line_zones'][0];
             $this->assertSame($direction, $zone['direction']);
@@ -153,47 +138,6 @@ class ThreeTrendLineLifecycleTest extends TestCase
         $this->assertTrue($diagnostics['combinations'][0]['second_intersection']);
     }
 
-    public function test_valid_lines_extend_and_break_of_second_deletes_third(): void
-    {
-        $context = $this->context();
-        $result = (new ThreeTrendLineZone())->apply($context, []);
-        $this->assertCount(1, $result['trend_line_zones']);
-        $this->assertSame([1 => 2600, 2 => 2300, 3 => 2000], $result['trend_line_extensions']);
-        $this->assertSame([], $result['deleted_trend_line_ids']);
-
-        $context['now'] = 1000;
-        $context['candles'][] = ['time' => 860, 'open' => 100, 'high' => 102, 'low' => 98, 'close' => 99];
-        $result = (new ThreeTrendLineZone())->apply($context, []);
-        $this->assertSame([3], $result['deleted_trend_line_ids']);
-        $this->assertSame([], $result['trend_line_extensions']);
-        $this->assertSame([], $result['trend_line_zones']);
-    }
-
-    public function test_descending_lines_and_tolerance_for_full_body_break(): void
-    {
-        $context = $this->context();
-        foreach ($context['shapes'] as &$shape) {
-            $shape['start_price'] = 250 - $shape['start_price'];
-            $shape['end_price'] = 250 - $shape['end_price'];
-        }
-        unset($shape);
-        foreach ($context['candles'] as &$candle) {
-            [$candle['high'], $candle['low']] = [250 - $candle['low'], 250 - $candle['high']];
-            $candle['open'] = 250 - $candle['open'];
-            $candle['close'] = 250 - $candle['close'];
-        }
-        unset($candle);
-        $result = (new ThreeTrendLineZone())->apply($context, []);
-        $this->assertSame('buy', $result['trend_line_zones'][0]['direction']);
-        $context['now'] = 1000;
-        $context['candles'][] = ['time' => 860, 'open' => 130.2, 'high' => 131, 'low' => 127, 'close' => 128];
-        $result = (new ThreeTrendLineZone())->apply($context, []);
-        $this->assertSame([], $result['deleted_trend_line_ids']);
-        $context['candles'][count($context['candles']) - 1] = ['time' => 860, 'open' => 150, 'high' => 152, 'low' => 148, 'close' => 151];
-        $result = (new ThreeTrendLineZone())->apply($context, []);
-        $this->assertSame([3], $result['deleted_trend_line_ids']);
-    }
-
     public function test_extension_distance_depends_on_timeframe(): void
     {
         foreach (['15m' => [15, 20], '1h' => [60, 10]] as $timeframe => [$factor, $ahead]) {
@@ -209,13 +153,20 @@ class ThreeTrendLineLifecycleTest extends TestCase
                 $candle['time'] *= $factor;
             }
             unset($candle);
-            $result = (new ThreeTrendLineZone())->apply($context, []);
+            $result = $this->serviceWithValidLines()->apply($context, []);
             $duration = 60 * $factor;
             $latest = 800 * $factor;
             $this->assertSame($latest + ($ahead + 10) * $duration, $result['trend_line_extensions'][1]);
             $this->assertSame($latest + ($ahead + 5) * $duration, $result['trend_line_extensions'][2]);
             $this->assertSame($latest + $ahead * $duration, $result['trend_line_extensions'][3]);
         }
+    }
+
+    private function serviceWithValidLines(): ThreeTrendLineZone
+    {
+        $validity = $this->createStub(TrendLineValidity::class);
+        $validity->method('evaluate')->willReturn(['valid' => true, 'contacts' => 2, 'coverage' => 0.5]);
+        return new ThreeTrendLineZone($validity);
     }
 
     private function context(): array

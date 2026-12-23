@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('user', 'admin', 'watcher', 'investor') DEFAULT 'user'");
+        $this->changeRoles(['user', 'admin', 'watcher', 'investor']);
 
         DB::transaction(function () {
             $watchers = DB::table('users')
@@ -36,7 +36,7 @@ return new class extends Migration
             }
         });
 
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('user', 'admin', 'investor') DEFAULT 'user'");
+        $this->changeRoles(['user', 'admin', 'investor']);
 
         if (!Schema::hasTable('investor_wallets')) {
             Schema::create('investor_wallets', function (Blueprint $table) {
@@ -87,7 +87,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('user', 'admin', 'watcher', 'investor') DEFAULT 'user'");
+        $this->changeRoles(['user', 'admin', 'watcher', 'investor']);
 
         DB::transaction(function () {
             $investors = DB::table('users')
@@ -114,7 +114,17 @@ return new class extends Migration
             }
         });
 
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('user', 'admin', 'watcher') DEFAULT 'user'");
+        $this->changeRoles(['user', 'admin', 'watcher']);
+    }
+
+    private function changeRoles(array $roles): void
+    {
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('users', fn (Blueprint $table) => $table->enum('role', $roles)->default('user')->change());
+        } else {
+            $values = implode(', ', array_map(static fn ($role) => "'{$role}'", $roles));
+            DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM({$values}) DEFAULT 'user'");
+        }
     }
 };
 

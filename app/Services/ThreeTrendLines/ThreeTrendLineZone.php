@@ -26,8 +26,7 @@ class ThreeTrendLineZone implements StrategyRule
             if ($end <= $start || $endPrice === $startPrice) {
                 continue;
             }
-            $lines[] = ['id' => $shape['id'], 'start' => $start, 'end' => $end, 'price' => $startPrice, 'slope' => ($endPrice - $startPrice) / ($end - $start),
-                'break_confirmed' => $shape['third_break_confirmed'] ?? null, 'break_confirmed_at' => $shape['third_break_confirmed_at'] ?? null, 'break_timeframe' => $shape['third_break_timeframe'] ?? null];
+            $lines[] = ['id' => $shape['id'], 'start' => $start, 'end' => $end, 'price' => $startPrice, 'slope' => ($endPrice - $startPrice) / ($end - $start)];
         }
         $candles = $context['candles'];
         $duration = $this->duration($context['timeframe'] ?? '');
@@ -43,11 +42,29 @@ class ThreeTrendLineZone implements StrategyRule
         $lineQuality = [];
         $processed = [];
         $validity = $this->validity ?? new TrendLineValidity();
+        $contacts = [];
+        foreach ($lines as $index => &$line) {
+            $quality = $this->quality($line, $candles, $duration, (int) ($context['now'] ?? time()), $validity, $context['line_validations'] ?? null);
+            $lineQuality[$line['id']] = ['id' => $line['id']] + $quality;
+            foreach ($quality['contact_points'] ?? [] as $point) {
+                $contacts[] = ['id' => $line['id']] + $point;
+            }
+            if (array_key_exists('first_contact', $quality)) {
+                if ($quality['first_contact'] === null || $quality['first_contact'] >= $line['end']) {
+                    unset($lines[$index]);
+                    continue;
+                }
+                $line['contact_start'] = $quality['first_contact'];
+            }
+        }
+        unset($line);
+        $lines = array_values($lines);
+        $result['trend_line_contacts'] = $contacts;
         for ($index = 1; $index < count($candles); $index++) {
             $previous = $candles[$index - 1];
             $candle = $candles[$index];
             foreach (['sell' => 1, 'buy' => -1] as $direction => $orientation) {
-                $available = array_values(array_filter($lines, static fn ($line) => $line['start'] <= $previous['time'] && !isset($deleted[$line['id']]) && $line['slope'] * $orientation > 0));
+                $available = array_values(array_filter($lines, static fn ($line) => ($line['contact_start'] ?? $line['start']) <= $previous['time'] && !isset($deleted[$line['id']]) && $line['slope'] * $orientation > 0));
                 usort($available, fn ($first, $second) => $orientation * ($this->price($first, $candle['time']) <=> $this->price($second, $candle['time'])));
                 for ($bottomIndex = 0; $bottomIndex < count($available) - 2; $bottomIndex++) {
                 for ($middleIndex = $bottomIndex + 1; $middleIndex < count($available) - 1; $middleIndex++) {
@@ -59,7 +76,7 @@ class ThreeTrendLineZone implements StrategyRule
                 }
                 $previousTime = (int) $previous['time'];
                 $time = (int) $candle['time'];
-                if (!($bottom['start'] < $middle['start'] && $middle['start'] < $top['start']) ||
+                if (!(($bottom['contact_start'] ?? $bottom['start']) < ($middle['contact_start'] ?? $middle['start']) && ($middle['contact_start'] ?? $middle['start']) < ($top['contact_start'] ?? $top['start'])) ||
                     !($orientation * $bottom['slope'] < $orientation * $middle['slope'] && $orientation * $middle['slope'] < $orientation * $top['slope']) ||
                     !($orientation * $this->price($bottom, $previousTime) < $orientation * $this->price($middle, $previousTime) && $orientation * $this->price($middle, $previousTime) < $orientation * $this->price($top, $previousTime))) {
                     continue;
@@ -69,7 +86,7 @@ class ThreeTrendLineZone implements StrategyRule
                 }
                 $qualities = [];
                 foreach ([$bottom, $middle, $top] as $line) {
-                    $qualities[] = $validity->evaluate($line, $candles, $duration, $time);
+                    $qualities[] = $this->quality($line, $candles, $duration, $time, $validity, $context['line_validations'] ?? null);
                 }
                 $validBeforeCandle = count(array_filter($qualities, static fn ($quality) => $quality['valid'])) === 3;
                 if (!$validBeforeCandle) {
@@ -78,46 +95,17 @@ class ThreeTrendLineZone implements StrategyRule
                     }
                     $qualities = [];
                     foreach ([$bottom, $middle, $top] as $line) {
-                        $qualities[] = $validity->evaluate($line, $candles, $duration, $time + $duration);
+                        $qualities[] = $this->quality($line, $candles, $duration, $time + $duration, $validity, $context['line_validations'] ?? null);
                     }
                     if (count(array_filter($qualities, static fn ($quality) => $quality['valid'])) !== 3) {
                         continue;
                     }
                 }
                 $processed[$combinationKey] = true;
-                $middleBroken = false;
-                foreach (array_slice($candles, $index) as $later) {
-                    if (!isset($later['open'], $later['high'], $later['low'])) {
-                        continue;
-                    }
-                    $laterPrice = $this->price($middle, (int) $later['time']);
-                    $closePrice = $this->price($middle, (int) $later['time'] + $duration);
-                    $tolerance = ((float) $later['high'] - (float) $later['low']) * 0.1;
-                    if ($orientation * ((float) $later['open'] - $laterPrice) < -$tolerance && $orientation * ((float) $later['close'] - $closePrice) < -$tolerance) {
-                        $middleBroken = true;
-                        break;
-                    }
-                }
-                if ($middleBroken) {
-                    $deleted[$top['id']] = true;
-                    unset($extensions[$top['id']]);
-                    continue;
-                }
-                if (!empty($top['break_confirmed']) && $top['break_timeframe'] === ($context['timeframe'] ?? null) && $top['break_confirmed_at'] !== null) {
-                    foreach ($candles as $later) {
-                        if ((int) $later['time'] + $duration > (int) $top['break_confirmed_at'] &&
-                            $orientation * ((float) $later['close'] - $this->price($top, (int) $later['time'] + $duration)) > 0) {
-                            $deleted[$top['id']] = true;
-                            unset($extensions[$top['id']]);
-                            continue 2;
-                        }
-                    }
-                }
                 $ahead = $duration <= 900 ? 20 : 10;
                 foreach ([$bottom, $middle, $top] as $position => $line) {
                     $extension = max($line['end'], (int) $latest['time'] + ($ahead + (2 - $position) * 5) * $duration);
                     $extensions[$line['id']] = max($extensions[$line['id']] ?? 0, $extension);
-                    $lineQuality[$line['id']] = ['id' => $line['id']] + $qualities[$position];
                 }
                 $latestTime = (int) $latest['time'];
                 $middleEnd = $extensions[$middle['id']];
@@ -143,17 +131,7 @@ class ThreeTrendLineZone implements StrategyRule
                 $middleAtLatest = $this->price($middle, $latestTime);
                 $topAtLatest = $this->price($top, $latestTime);
                 $inRange = !$expired && $orientation * $latest['close'] > $orientation * $middleAtLatest && $orientation * $latest['close'] < $orientation * $topAtLatest;
-                $firstFortyPercent = $inRange && $orientation * $latest['close'] >= $orientation * ($topAtLatest + 0.4 * ($middleAtLatest - $topAtLatest));
-                $crossedThird = $top['break_confirmed'] !== null;
-                foreach ($candles as $observed) {
-                    if ((int) $observed['time'] < $time) continue;
-                    $extreme = $direction === 'sell' ? ($observed['low'] ?? $observed['close']) : ($observed['high'] ?? $observed['close']);
-                    if ($orientation * ((float) $extreme - $this->price($top, (int) $observed['time'])) < 0) {
-                        $crossedThird = true;
-                        break;
-                    }
-                }
-                $zones[$direction] = ['direction' => $direction, 'start_time' => $start, 'end_time' => $end, 'upper_start' => $this->price($upper, $start), 'lower_start' => $this->price($lower, $start), 'upper_end' => $this->price($upper, $end), 'lower_end' => $this->price($lower, $end), 'expired' => $expired, 'in_analysis_range' => $inRange, 'score' => $inRange ? ($firstFortyPercent ? 5 : 3) : 0, 'overlap_bonus' => 0, 'third_line_id' => $top['id'], 'third_break_crossed' => $crossedThird, 'third_break_confirmed' => $top['break_confirmed'] === null ? null : (bool) $top['break_confirmed']];
+                $zones[$direction] = ['direction' => $direction, 'start_time' => $start, 'end_time' => $end, 'upper_start' => $this->price($upper, $start), 'lower_start' => $this->price($lower, $start), 'upper_end' => $this->price($upper, $end), 'lower_end' => $this->price($lower, $end), 'expired' => $expired, 'in_analysis_range' => $inRange, 'score' => $inRange ? 3 : 0, 'overlap_bonus' => 0, 'third_line_id' => $top['id']];
                 }
                 }
                 }
@@ -178,7 +156,7 @@ class ThreeTrendLineZone implements StrategyRule
                 $inside = $price > $lower && $price < $upper;
                 $distance = $zone['direction'] === 'buy' ? ($price - $lower) / ($upper - $lower) : ($upper - $price) / ($upper - $lower);
                 $zone['in_analysis_range'] = $inside && $distance < 0.8;
-                $zone['score'] = $zone['in_analysis_range'] ? ($distance <= 0.4 ? 5 : 3) : 0;
+                $zone['score'] = $zone['in_analysis_range'] ? 3 : 0;
                 if ($zone['in_analysis_range']) {
                     $zone['pending'] = false;
                 }
@@ -195,7 +173,7 @@ class ThreeTrendLineZone implements StrategyRule
             }
         }
         $result['trend_line_zones'] = array_values($zones);
-        $result['trend_line_diagnostics'] = $this->diagnostics($lines, $candles, $duration, $validity, $deleted, $zones);
+        $result['trend_line_diagnostics'] = $this->diagnostics($lines, $candles, $duration, $validity, $deleted, $zones, $context['line_validations'] ?? null);
         if ($zones) {
             foreach ($zones as $zone) {
                 if ($zone['in_analysis_range']) {
@@ -210,7 +188,18 @@ class ThreeTrendLineZone implements StrategyRule
         return $result;
     }
 
-    private function diagnostics(array $lines, array $candles, int $duration, TrendLineValidity $validity, array $deleted, array $zones): array
+    private function quality(array $line, array $candles, int $duration, int $until, TrendLineValidity $validity, ?array $snapshots): array
+    {
+        if ($snapshots === null) return $validity->evaluate($line, $candles, $duration, $until);
+        $quality = $snapshots[$line['id']] ?? ['valid' => false];
+        if (!empty($quality['valid'])) {
+            $times = array_column($quality['representatives'] ?? [], 'time');
+            if (!$times || max($times) + $duration > $until) $quality['valid'] = false;
+        }
+        return $quality;
+    }
+
+    private function diagnostics(array $lines, array $candles, int $duration, TrendLineValidity $validity, array $deleted, array $zones, ?array $snapshots): array
     {
         $count = count($candles);
         $diagnostics = ['closed_candles' => $count, 'directions' => []];
@@ -224,7 +213,7 @@ class ThreeTrendLineZone implements StrategyRule
                 usort($sameDirection, fn ($first, $second) => $orientation * ($this->price($first, $time) <=> $this->price($second, $time)));
                 $qualities = [];
                 foreach ($sameDirection as $line) {
-                    $qualities[$line['id']] = $validity->evaluate($line, $candles, $duration, $time + $duration);
+                    $qualities[$line['id']] = $this->quality($line, $candles, $duration, $time + $duration, $validity, $snapshots);
                 }
                 $number = count($sameDirection);
                 for ($first = 0; $first < $number - 2; $first++) {
@@ -236,9 +225,9 @@ class ThreeTrendLineZone implements StrategyRule
                             }
                             [$bottom, $middle, $top] = [$sameDirection[$first], $sameDirection[$second], $sameDirection[$third]];
                             $entry['combinations'][] = [
-                                'lines' => array_map(static fn ($line) => ['id' => $line['id'], 'started' => $line['start'] <= $previousTime, 'available' => !isset($deleted[$line['id']])] + $qualities[$line['id']], [$bottom, $middle, $top]),
+                                'lines' => array_map(static fn ($line) => ['id' => $line['id'], 'started' => ($line['contact_start'] ?? $line['start']) <= $previousTime, 'available' => !isset($deleted[$line['id']])] + $qualities[$line['id']], [$bottom, $middle, $top]),
                                 'slope_order' => $orientation * $bottom['slope'] < $orientation * $middle['slope'] && $orientation * $middle['slope'] < $orientation * $top['slope'],
-                                'start_order' => $bottom['start'] < $middle['start'] && $middle['start'] < $top['start'],
+                                'start_order' => ($bottom['contact_start'] ?? $bottom['start']) < ($middle['contact_start'] ?? $middle['start']) && ($middle['contact_start'] ?? $middle['start']) < ($top['contact_start'] ?? $top['start']),
                                 'price_order' => $orientation * $this->price($bottom, $previousTime) < $orientation * $this->price($middle, $previousTime) && $orientation * $this->price($middle, $previousTime) < $orientation * $this->price($top, $previousTime),
                                 'second_intersection' => $this->intersectsMiddle($middle, $bottom),
                                 'third_intersection' => $this->intersectsMiddle($top, $middle),
@@ -259,8 +248,9 @@ class ThreeTrendLineZone implements StrategyRule
             return false;
         }
         $intersection = $larger['start'] + ($this->price($larger, $larger['start']) - $this->price($line, $larger['start'])) / $difference;
-        $length = $larger['end'] - $larger['start'];
-        return $intersection <= $line['start'] && $intersection >= $larger['start'] + 0.1 * $length && $intersection <= $larger['start'] + 0.9 * $length;
+        $start = $larger['contact_start'] ?? $larger['start'];
+        $length = $larger['end'] - $start;
+        return $intersection <= ($line['contact_start'] ?? $line['start']) && $intersection >= $start + 0.1 * $length && $intersection <= $start + 0.9 * $length;
     }
 
     private function contains(array $outer, array $inner): bool

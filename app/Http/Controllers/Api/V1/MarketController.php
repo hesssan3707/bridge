@@ -39,9 +39,9 @@ class MarketController extends Controller
                     $exchangeService = ExchangeFactory::createForUserExchange($exchange);
 
                     if ($type === 'spot') {
-                        $tickerInfo = $exchangeService->getTickerInfo($market, 'spot');
+                        $tickerInfo = $exchangeService->getSpotTickerInfo($market);
                     } else {
-                        $tickerInfo = $exchangeService->getTickerInfo($market, 'linear');
+                        $tickerInfo = $exchangeService->getTickerInfo($market);
                     }
 
                     if (isset($tickerInfo['list'][0]['lastPrice'])) {

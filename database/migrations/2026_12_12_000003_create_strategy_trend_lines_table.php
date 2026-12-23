@@ -9,6 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('strategy_trend_lines', function (Blueprint $table) {
+            $table->engine = 'InnoDB';
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string('symbol', 20)->default('ETHUSDT');

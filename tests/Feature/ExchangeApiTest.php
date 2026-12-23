@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\UserExchange;
+use Illuminate\Support\Facades\Http;
 
 class ExchangeApiTest extends TestCase
 {
@@ -92,6 +93,7 @@ class ExchangeApiTest extends TestCase
 
     public function test_can_switch_exchange()
     {
+        Http::fake(['*' => Http::response(['code' => 200, 'msg' => 'success'])]);
         $exchange1 = UserExchange::factory()->withExchangeName('bybit')->create(['user_id' => $this->user->id, 'is_active' => true, 'status' => 'approved', 'is_default' => true]);
         $exchange2 = UserExchange::factory()->withExchangeName('binance')->create(['user_id' => $this->user->id, 'is_active' => false, 'status' => 'approved']);
 
@@ -100,8 +102,9 @@ class ExchangeApiTest extends TestCase
         ])->postJson("/api/v1/exchanges/{$exchange2->id}/switch");
 
         $response->assertStatus(200);
-        $this->assertDatabaseHas('user_exchanges', ['id' => $exchange2->id, 'is_active' => true]);
-        $this->assertDatabaseHas('user_exchanges', ['id' => $exchange1->id, 'is_active' => false]);
+        $this->assertDatabaseHas('user_exchanges', ['id' => $exchange2->id, 'is_active' => true, 'is_default' => true]);
+        $this->assertDatabaseHas('user_exchanges', ['id' => $exchange1->id, 'is_active' => true, 'is_default' => false]);
+        $this->assertSame($exchange2->id, $this->user->fresh()->getCurrentExchange()->id);
     }
 
     public function test_can_test_exchange_connection()

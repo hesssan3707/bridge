@@ -76,6 +76,12 @@ class ChartExchangeController extends Controller
         }
         $currentlyConnected = (bool) UserAccountSetting::getUserSetting($request->user()->id, $this->key($exchange), false, (bool) $exchange->is_demo_active);
         if ((bool) $data['connected'] !== $currentlyConnected) {
+            $hasInternalOrders = \Illuminate\Support\Facades\DB::table('chart_simulated_orders as orders')
+                ->join('chart_simulated_accounts as accounts', 'accounts.id', '=', 'orders.account_id')
+                ->where('accounts.user_id', $request->user()->id)->where('orders.status', 'open')->exists();
+            if ($hasInternalOrders) {
+                return response()->json(['message' => 'ابتدا سفارش‌های در انتظار و معاملات باز حساب داخلی را تعیین تکلیف کنید.'], 409);
+            }
             try {
                 $activity = $data['connected'] ? $this->snapshot($exchange) : $this->activity($exchange);
                 if ($activity['orders'] || $activity['positions']) {

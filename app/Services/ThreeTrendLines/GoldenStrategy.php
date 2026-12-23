@@ -104,9 +104,11 @@ class GoldenStrategy implements Strategy, StrategyRule
             }
             $reference = array_merge(array_slice($prior, -10), $sample);
             $average = $reference ? array_sum(array_map(static fn ($candle) => max(0, (float) $candle['high'] - (float) $candle['low']), $reference)) / count($reference) : null;
-            $mode = $height <= $lower * 0.002 + max($lower, $upper) * 1e-12 ? 'single' : ($average === null ? 'waiting' : ($height > 10 * $average + max($height, 10 * $average) * 1e-12 ? 'manual' : 'three'));
+            $limits = new ZoneEntryLimits();
+            $mode = $limits->mode($lower, $upper, $average);
+            $maxEntries = $limits->maximum($mode);
             $entries = [];
-            if ($levelDirection && $mode === 'single') {
+            if ($levelDirection && in_array($mode, ['single', 'waiting'], true)) {
                 $entries[] = ['price' => ($upper + $lower) / 2, 'volume' => 4, 'reached' => $entryTouches[1]];
             } elseif ($levelDirection && $mode === 'three') {
                 $entries = [
@@ -115,14 +117,43 @@ class GoldenStrategy implements Strategy, StrategyRule
                     ['price' => $levelDirection === 'buy' ? $lower : $upper, 'volume' => 1, 'reached' => $entryTouches[2]],
                 ];
             } elseif ($mode === 'manual') {
-                foreach (['manual_entry_one', 'manual_entry_two'] as $key) {
-                    if (isset($shape[$key])) $entries[] = ['price' => (float) $shape[$key], 'volume' => 2, 'reached' => true];
+                if ($levelDirection) {
+                    $entries = [
+                        ['price' => $levelDirection === 'buy' ? $lower + $height * 2 / 3 : $lower + $height / 3, 'volume' => 2, 'reached' => false],
+                        ['price' => $levelDirection === 'buy' ? $lower + $height / 3 : $lower + $height * 2 / 3, 'volume' => 2, 'reached' => false],
+                    ];
+                    foreach ($entries as &$entry) {
+                        foreach ($context['candles'] as $candle) {
+                            if ($candle['time'] < $shape['start_time'] || (empty($shape['auto_extend']) && $candle['time'] > $shape['end_time']) || ($expiredAt !== null && $candle['time'] > $expiredAt)) continue;
+                            if ($candle['low'] <= $entry['price'] && $candle['high'] >= $entry['price']) { $entry['reached'] = true; break; }
+                        }
+                    }
+                    unset($entry);
                 }
+            }
+            if (!empty($shape['configured_entries'])) {
+                $entries = [];
+                foreach ($shape['configured_entries'] as $configuredEntry) {
+                    $price = (float) $configuredEntry['price'];
+                    $reached = false;
+                    foreach ($context['candles'] as $candle) {
+                        if ($candle['time'] < $shape['start_time'] || (empty($shape['auto_extend']) && $candle['time'] > $shape['end_time']) || ($expiredAt !== null && $candle['time'] > $expiredAt)) continue;
+                        if ($candle['low'] <= $price && $candle['high'] >= $price) { $reached = true; break; }
+                    }
+                    $entries[] = ['price' => $price, 'volume' => (float) $configuredEntry['volume'] / 25, 'reached' => $reached];
+                }
+                $mode = 'configured';
+            }
+            if (!($context['orders_enabled'] ?? true)) {
+                $entries = [];
             }
             $inAnalysisRange = $latest && $ready && $latest['time'] >= $shape['start_time'] && (!empty($shape['auto_extend']) || $latest['time'] <= $shape['end_time']);
             $expiryWidth = $expiredAt === null ? null : max((int) $shape['end_time'], !empty($shape['auto_extend']) ? $expiredAt : 0) - (int) $shape['start_time'];
             $zone = ['id' => $shape['id'], 'direction' => $direction, 'preview_direction' => $previewDirection, 'touched' => $touched, 'stop_loss' => $stop ?? (isset($shape['stop_loss_price']) ? (float) $shape['stop_loss_price'] : null), 'take_profit' => $target ?? (isset($shape['take_profit_price']) ? (float) $shape['take_profit_price'] : null), 'levels_ready' => $ready, 'in_analysis_range' => (bool) $inAnalysisRange, 'stopped' => $stopped, 'expired' => $expired || $stopped, 'expired_at' => $expiredAt, 'deletable_at' => $expiredAt === null ? null : $expiredAt + $expiryWidth, 'score' => $inAnalysisRange && $direction ? $score : 0, 'entries' => $entries, 'lower' => $lower, 'upper' => $upper, 'start_time' => (int) $shape['start_time'], 'end_time' => empty($shape['auto_extend']) ? (int) $shape['end_time'] : null];
+            $zone['order_preview_score'] = !$direction && $previewDirection && $inAnalysisRange && !$expired && !$stopped ? 5 : null;
             $zone['entry_mode'] = $mode;
+            $zone['max_entries'] = $maxEntries;
+            $zone['risk_percent'] = $shape['risk_percent'] ?? null;
             $zone['average_candle_height'] = $average;
             $saved = $context['expirations'][$shape['id']] ?? null;
             if ($saved) {

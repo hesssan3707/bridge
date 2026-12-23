@@ -9,6 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('chart_stop_loss_risks', function (Blueprint $table) {
+            $table->engine = 'InnoDB';
             $table->id();
             $table->unsignedBigInteger('trend_line_id');
             $table->unsignedBigInteger('user_id');

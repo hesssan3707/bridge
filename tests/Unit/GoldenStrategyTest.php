@@ -7,6 +7,23 @@ use PHPUnit\Framework\TestCase;
 
 class GoldenStrategyTest extends TestCase
 {
+    public function test_configured_entries_replace_automatic_entries(): void
+    {
+        $context = $this->context([
+            ['time' => 10, 'open' => 120, 'high' => 121, 'low' => 105, 'close' => 110],
+        ]);
+        $context['shapes'][0]['configured_entries'] = [
+            ['price' => 108, 'volume' => 30],
+            ['price' => 95, 'volume' => 20],
+        ];
+        $context['shapes'][0]['risk_percent'] = 5;
+        $zone = (new GoldenStrategy())->evaluate($context)['zones'][0];
+
+        $this->assertSame('configured', $zone['entry_mode']);
+        $this->assertEquals([['price' => 108, 'volume' => 1.2, 'reached' => true], ['price' => 95, 'volume' => 0.8, 'reached' => false]], $zone['entries']);
+        $this->assertSame(5, $zone['risk_percent']);
+    }
+
     public function test_entry_modes_use_zone_height_and_candles_before_first_touch(): void
     {
         $service = new GoldenStrategy();
@@ -18,15 +35,20 @@ class GoldenStrategyTest extends TestCase
         $context = $this->context($candles);
         $result = $service->evaluate($context);
         $this->assertSame('three', $result['zones'][0]['entry_mode']);
+        $this->assertSame(4, $result['zones'][0]['max_entries']);
         $this->assertEquals(2, $result['zones'][0]['average_candle_height']);
         $context['shapes'][0]['start_price'] = 111;
         $result = $service->evaluate($context);
         $this->assertSame('manual', $result['zones'][0]['entry_mode']);
-        $this->assertSame([], $result['zones'][0]['entries']);
+        $this->assertSame(2, $result['zones'][0]['max_entries']);
+        $this->assertCount(2, $result['zones'][0]['entries']);
+        $defaultEntries = $result['zones'][0]['entries'];
         $context['shapes'][0]['manual_entry_one'] = 105;
-        $this->assertEquals([['price' => 105, 'volume' => 2, 'reached' => true]], $service->evaluate($context)['zones'][0]['entries']);
+        $this->assertEquals($defaultEntries, $service->evaluate($context)['zones'][0]['entries']);
         $context['shapes'][0]['start_price'] = 90.18;
-        $this->assertSame('single', $service->evaluate($context)['zones'][0]['entry_mode']);
+        $result = $service->evaluate($context);
+        $this->assertSame('single', $result['zones'][0]['entry_mode']);
+        $this->assertSame(1, $result['zones'][0]['max_entries']);
     }
 
     public function test_only_candles_at_or_after_zone_start_count_as_touches(): void

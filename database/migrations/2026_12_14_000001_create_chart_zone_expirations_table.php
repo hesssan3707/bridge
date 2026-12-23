@@ -9,6 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('chart_zone_expirations', function (Blueprint $table) {
+            $table->engine = 'InnoDB';
             $table->id();
             $table->foreignId('trend_line_id')->constrained('strategy_trend_lines')->cascadeOnDelete();
             $table->string('exchange', 30);

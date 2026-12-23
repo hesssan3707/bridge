@@ -216,60 +216,6 @@ class BybitCandleSyncTest extends TestCase
         $this->assertSame(104.0, (float) $candle->fresh()->price);
     }
 
-    public function test_sync_resumes_and_repairs_verified_history_legacy(): void
-    {
-        $this->markTestSkipped('Replaced by independent timeframe reconciliation tests.');
-        ManagedMarket::query()->update(['is_active' => false]);
-        $market = ManagedMarket::firstOrCreate(['symbol' => 'BTCUSDT'], ['is_active' => true]);
-        $market->update(['is_active' => true]);
-        $lastClosed = intdiv(time(), 60) * 60 - 60;
-        $verified = $lastClosed - 41 * 60;
-        Price::create(['exchange' => 'bybit', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'source' => 'bybit-linear', 'timestamp' => Carbon::createFromTimestampUTC($verified), 'open' => 100, 'high' => 105, 'low' => 99, 'price' => 104]);
-        $liveBucket = intdiv($lastClosed + 60, 300) * 300;
-        Price::create(['exchange' => 'bybit', 'market' => 'BTCUSDT', 'timeframe' => '5m', 'source' => 'bybit-linear', 'timestamp' => Carbon::createFromTimestampUTC($liveBucket), 'open' => 100, 'high' => 105, 'low' => 99, 'price' => 104]);
-        (new BybitCandles())->record([
-            'symbol' => 'BTCUSDT', 'ts' => time() * 1000,
-            'bar' => ['start' => ($lastClosed + 60) * 1000, 'open' => '100', 'high' => '108', 'low' => '99', 'close' => '106'],
-        ]);
-        DB::table('candle_sync_states')->insert([
-            'exchange' => 'bybit', 'market' => 'BTCUSDT',
-            'start_at' => Carbon::createFromTimestamp($verified),
-            'verified_from' => Carbon::createFromTimestamp($verified),
-            'verified_through' => Carbon::createFromTimestamp($verified),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        Http::fake(function ($request) {
-            $start = intdiv((int) $request['start'], 1000);
-            $end = intdiv((int) $request['end'], 1000);
-            $step = $request['interval'] === '1' ? 60 : $end - $start + 1;
-            $rows = [];
-            for ($time = $start; $time <= $end; $time += $step) {
-                $rows[] = [$time * 1000, '100', '105', '99', '104'];
-            }
-
-            return Http::response(['retCode' => 0, 'result' => ['list' => $rows]]);
-        });
-
-        $this->artisan('prices:save')->assertExitCode(0);
-        $state = DB::table('candle_sync_states')->where('market', 'BTCUSDT')->first();
-        $this->assertSame($lastClosed, Carbon::parse($state->verified_through, 'UTC')->getTimestamp());
-        $this->assertSame(42, Price::where('market', 'BTCUSDT')->where('timeframe', '1m')
-            ->where('timestamp', '<=', Carbon::createFromTimestamp($lastClosed))->count());
-        $live = Price::where('market', 'BTCUSDT')->where('timeframe', '5m')
-            ->where('timestamp', Carbon::createFromTimestamp($liveBucket))->firstOrFail();
-        $this->assertSame(106.0, (float) $live->price);
-        $this->assertSame(108.0, (float) $live->high);
-        $requests = Http::recorded()->count();
-        $missing = Carbon::createFromTimestampUTC($verified + 10 * 60);
-        $incorrect = Carbon::createFromTimestampUTC($verified + 11 * 60);
-        Price::where('timeframe', '1m')->where('timestamp', $missing)->delete();
-        Price::where('timeframe', '1m')->where('timestamp', $incorrect)->update(['price' => 101]);
-        $this->artisan('prices:save')->assertExitCode(0);
-        $this->assertGreaterThan($requests, Http::recorded()->count());
-        $this->assertSame(104.0, (float) Price::where('timeframe', '1m')->where('timestamp', $missing)->firstOrFail()->price);
-        $this->assertSame(104.0, (float) Price::where('timeframe', '1m')->where('timestamp', $incorrect)->firstOrFail()->price);
-    }
-
     public function test_reconciliation_confirms_and_corrects_closed_candles(): void
     {
         ManagedMarket::query()->update(['is_active' => false]);

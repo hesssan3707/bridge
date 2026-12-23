@@ -31,10 +31,17 @@ return new class extends Migration
         
         // Fix status enum to include 'cancelled' (lowercase) for consistency with orders table
         // First update any existing 'Cancelled' values to 'cancelled'
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('spot_orders', fn (Blueprint $table) => $table->enum('status', ['New', 'PartiallyFilled', 'Filled', 'Cancelled', 'cancelled', 'Rejected'])->default('New')->change());
+        }
         DB::statement("UPDATE spot_orders SET status = 'cancelled' WHERE status = 'Cancelled'");
         
         // Then modify the enum to use lowercase 'cancelled'
-        DB::statement("ALTER TABLE spot_orders MODIFY COLUMN status ENUM('New', 'PartiallyFilled', 'Filled', 'cancelled', 'Rejected') DEFAULT 'New'");
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('spot_orders', fn (Blueprint $table) => $table->enum('status', ['New', 'PartiallyFilled', 'Filled', 'cancelled', 'Rejected'])->default('New')->change());
+        } else {
+            DB::statement("ALTER TABLE spot_orders MODIFY COLUMN status ENUM('New', 'PartiallyFilled', 'Filled', 'cancelled', 'Rejected') DEFAULT 'New'");
+        }
     }
 
     /**
@@ -49,9 +56,16 @@ return new class extends Migration
         
         // Revert status enum to original values
         // First update any 'cancelled' values back to 'Cancelled'
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('spot_orders', fn (Blueprint $table) => $table->enum('status', ['New', 'PartiallyFilled', 'Filled', 'Cancelled', 'cancelled', 'Rejected'])->default('New')->change());
+        }
         DB::statement("UPDATE spot_orders SET status = 'Cancelled' WHERE status = 'cancelled'");
         
         // Then revert the enum
-        DB::statement("ALTER TABLE spot_orders MODIFY COLUMN status ENUM('New', 'PartiallyFilled', 'Filled', 'Cancelled', 'Rejected') DEFAULT 'New'");
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('spot_orders', fn (Blueprint $table) => $table->enum('status', ['New', 'PartiallyFilled', 'Filled', 'Cancelled', 'Rejected'])->default('New')->change());
+        } else {
+            DB::statement("ALTER TABLE spot_orders MODIFY COLUMN status ENUM('New', 'PartiallyFilled', 'Filled', 'Cancelled', 'Rejected') DEFAULT 'New'");
+        }
     }
 };

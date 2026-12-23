@@ -4,74 +4,101 @@ namespace App\Services\ThreeTrendLines;
 
 class TrendLineValidity
 {
-    public function __construct(private ?SwingPoints $swings = null, private float $toleranceRatio = 0.1)
-    {
-    }
-
     public function evaluate(array $line, array $candles, int $duration, int $until): array
     {
         $start = (int) $line['start'];
         $end = (int) $line['end'];
         $slope = (float) $line['slope'];
-        $result = ['valid' => false, 'contacts' => 0, 'coverage' => 0.0, 'spacing_valid' => false, 'structure_valid' => false, 'swing_available' => false, 'tolerance' => null, 'median_step' => null, 'representatives' => [], 'swing_count' => 0, 'stopped_at' => null];
+        $result = ['valid' => false, 'contacts' => 0, 'coverage' => 0.0, 'representatives' => [], 'contact_points' => [], 'first_contact' => null, 'stopped_at' => null];
         if ($duration <= 0 || $end <= $start || $slope == 0.0) return $result;
-        $available = array_values(array_filter($candles, static fn ($candle) => isset($candle['time'], $candle['high'], $candle['low']) && (int) $candle['time'] >= $start && (int) $candle['time'] <= $end && (int) $candle['time'] + $duration <= $until));
-        $points = ($this->swings ?? new SwingPoints())->detect($available);
-        $steps = [];
-        for ($index = 1; $index < count($points); $index++) {
-            if ($points[$index]['type'] !== $points[$index - 1]['type']) {
-                $step = abs($points[$index]['price'] - $points[$index - 1]['price']);
-                if ($step > 0) $steps[] = $step;
+
+        $candles = array_values(array_filter($candles, static fn ($candle) => isset($candle['time'], $candle['high'], $candle['low']) && (int) $candle['time'] + $duration <= $until));
+        usort($candles, static fn ($first, $second) => (int) $first['time'] <=> (int) $second['time']);
+        $available = array_values(array_filter($candles, static fn ($candle) => (int) $candle['time'] >= $start));
+        if (!$available) return $result;
+
+        $descending = $slope < 0;
+        $extremeKey = $descending ? 'high' : 'low';
+        $oppositeKey = $descending ? 'low' : 'high';
+        $orientation = $descending ? 1 : -1;
+        $priceAt = static fn ($time) => (float) $line['price'] + ($time - $start) * $slope;
+        $validPoint = static function (array $point, bool $first) use ($priceAt, $candles, $end, $orientation, $extremeKey): bool {
+            if (abs($point['extreme'] - $priceAt($point['time'])) > $point['tolerance']) return false;
+            if ($first) {
+                foreach ($candles as $previous) {
+                    $previousTime = (int) $previous['time'];
+                    if ($previousTime >= $point['time'] || $previousTime < $point['time'] - 0.1 * ($end - $point['time'])) continue;
+                    if ($orientation * ((float) $previous[$extremeKey] - $point['extreme']) >= $point['tolerance']) return false;
+                }
             }
-        }
-        $tolerance = null;
-        if ($steps) {
-            sort($steps, SORT_NUMERIC);
-            $middle = intdiv(count($steps), 2);
-            $median = count($steps) % 2 ? $steps[$middle] : ($steps[$middle - 1] + $steps[$middle]) / 2;
-            $tolerance = max(0, $this->toleranceRatio) * $median;
-            $result['swing_available'] = true;
-            $result['median_step'] = $median;
-            $result['tolerance'] = $tolerance;
-        }
-        $length = ($end - $start) / $duration;
-        $groups = [];
-        $lastContactTime = null;
-        foreach ($available as $index => $candle) {
+            return true;
+        };
+        $ignored = array_fill_keys(array_map('intval', $line['ignored_contacts'] ?? []), true);
+        $candidates = [];
+        $candidate = null;
+        $opposite = null;
+        $firstValidStart = null;
+
+        foreach ($available as $candle) {
             $time = (int) $candle['time'];
-            $price = (float) $line['price'] + ($time - $start) * $slope;
-            $low = (float) $candle['low'];
-            $high = (float) $candle['high'];
-            $distance = $price < $low ? $low - $price : ($price > $high ? $price - $high : 0.0);
-            $sideAllowed = $slope > 0 ? $price <= $high : $price >= $low;
-            if (!$sideAllowed || $distance > ($tolerance ?? max(0, $high - $low) * 0.25)) continue;
-            $point = ['time' => $time, 'index' => $index, 'distance' => $distance];
-            if ($lastContactTime === null || ($time - $lastContactTime) / $duration >= 0.07 * $length) {
-                $groups[] = $point;
-            } elseif ($distance < $groups[count($groups) - 1]['distance']) {
-                $groups[count($groups) - 1] = $point;
+            $price = $priceAt($time);
+            $extreme = (float) $candle[$extremeKey];
+            $other = (float) $candle[$oppositeKey];
+            $currentOpposite = $candidate === null ? $other : ($descending ? min($opposite, $other) : max($opposite, $other));
+            $tolerance = abs(($candidate['extreme'] ?? $extreme) - $currentOpposite) * 0.07;
+            if (($descending && $other > $price + $tolerance) || (!$descending && $other < $price - $tolerance)) {
+                $result['stopped_at'] = $time;
+                break;
             }
-            $lastContactTime = $time;
-        }
-        $result['contacts'] = count($groups);
-        $result['representatives'] = $groups;
-        if (count($groups) >= 2) {
-            $result['coverage'] = ($groups[count($groups) - 1]['time'] - $groups[0]['time']) / ($duration * $length);
-            $result['spacing_valid'] = true;
-            for ($index = 1; $index < count($groups); $index++) {
-                if (($groups[$index]['time'] - $groups[$index - 1]['time']) / $duration < 0.15 * $length) $result['spacing_valid'] = false;
+            if (isset($ignored[$time]) && $price >= (float) $candle['low'] && $price <= (float) $candle['high']) {
+                if ($candidate !== null) $opposite = $descending ? min($opposite, $other) : max($opposite, $other);
+                continue;
+            }
+            if ($candidate === null) {
+                $candidate = ['time' => $time, 'extreme' => $extreme, 'high' => (float) $candle['high'], 'low' => (float) $candle['low']];
+                $opposite = $other;
+                continue;
+            }
+            $opposite = $descending ? min($opposite, $other) : max($opposite, $other);
+            $tolerance = abs($candidate['extreme'] - $opposite) * 0.07;
+            $nearLine = abs($extreme - $price) <= $tolerance;
+            $effectiveStart = $firstValidStart ?? $candidate['time'];
+            $distance = ($time - $candidate['time']) * 100;
+            $length = max(1, $end - $effectiveStart);
+            $separated = $distance >= 10 * $length;
+            if ($nearLine && $separated) {
+                $candidate['tolerance'] = $tolerance;
+                if ($firstValidStart === null && $validPoint($candidate, !$candidates)) $firstValidStart = $candidate['time'];
+                $candidates[] = $candidate;
+                $candidate = ['time' => $time, 'extreme' => $extreme, 'high' => (float) $candle['high'], 'low' => (float) $candle['low']];
+                $opposite = $other;
+            } elseif ($distance <= 5 * $length && $orientation * $extreme > $orientation * $candidate['extreme']) {
+                $candidate = ['time' => $time, 'extreme' => $extreme, 'high' => (float) $candle['high'], 'low' => (float) $candle['low']];
+                $opposite = $other;
             }
         }
-        $major = array_values(array_filter($points, static fn ($point) => $point['type'] === ($slope > 0 ? 'low' : 'high')));
-        $result['swing_count'] = count($major);
-        $result['structure_valid'] = count($major) >= 2;
-        foreach ($major as $index => $point) {
-            $price = (float) $line['price'] + ($point['time'] - $start) * $slope;
-            if ($tolerance === null || abs($price - $point['price']) > $tolerance || ($index > 0 && ($slope > 0 ? $point['price'] <= $major[$index - 1]['price'] : $point['price'] >= $major[$index - 1]['price']))) {
-                $result['structure_valid'] = false;
+        if ($candidate === null) return $result;
+        $candidate['tolerance'] = abs($candidate['extreme'] - $opposite) * 0.07;
+        $candidates[] = $candidate;
+
+        foreach ($candidates as $index => $point) {
+            $price = $priceAt($point['time']);
+            $valid = $validPoint($point, $index === 0);
+            $actualContact = $price >= $point['low'] && $price <= $point['high'];
+            $isIgnored = isset($ignored[$point['time']]);
+            $result['contact_points'][] = ['time' => $point['time'], 'price' => $price, 'valid' => $valid, 'ignored' => !$valid && $isIgnored, 'actual_contact' => $actualContact];
+            if ($valid) {
+                $result['representatives'][] = ['time' => $point['time'], 'index' => $index, 'distance' => abs($point['extreme'] - $price)];
+                $result['first_contact'] ??= $point['time'];
             }
+            if (!$valid && !$isIgnored && $actualContact) $result['has_invalid_contacts'] = true;
         }
-        $result['valid'] = $result['contacts'] >= 2 && $result['spacing_valid'];
+        $result['contacts'] = count($result['representatives']);
+        $result['valid'] = $result['stopped_at'] === null && $result['contacts'] >= 2 && empty($result['has_invalid_contacts']);
+        if ($result['contacts'] >= 2) {
+            $result['coverage'] = (end($result['representatives'])['time'] - $result['representatives'][0]['time']) / max(1, $end - $result['representatives'][0]['time']);
+        }
+
         return $result;
     }
 }

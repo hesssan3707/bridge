@@ -8,6 +8,24 @@ use PHPUnit\Framework\TestCase;
 
 class ZoneOrderSizingTest extends TestCase
 {
+    public function test_partial_allocation_does_not_redistribute_unused_volume(): void
+    {
+        $result = (new ZoneOrderSizing())->calculateAllocated([
+            ['price' => 100, 'volume' => 25],
+            ['price' => 100, 'volume' => 25],
+        ], 80, 120, 1000, 10);
+
+        $this->assertEqualsWithDelta(2.5, $result['quantity'], 0.000001);
+        $this->assertEqualsWithDelta(1.25, $result['entries'][0]['quantity'], 0.000001);
+        $this->assertEqualsWithDelta(1.25, $result['entries'][1]['quantity'], 0.000001);
+    }
+
+    public function test_allocation_cannot_exceed_one_hundred_percent(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new ZoneOrderSizing())->calculateAllocated([['price' => 100, 'volume' => 101]], 80, 120, 1000, 10);
+    }
+
     public function test_weighted_entries_use_the_zone_risk_budget(): void
     {
         $result = (new ZoneOrderSizing())->calculate([
@@ -36,5 +54,11 @@ class ZoneOrderSizingTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         (new ZoneOrderSizing())->calculate([['price' => 100, 'volume' => 4]], 99.9, 110, 1000, 10);
+    }
+
+    public function test_allocated_simulation_supports_narrow_zones(): void
+    {
+        $result = (new ZoneOrderSizing())->calculateAllocated([['price' => 100, 'volume' => 100]], 99.9, 100.1, 1000, 10);
+        $this->assertEqualsWithDelta(1000, $result['quantity'], 0.000001);
     }
 }

@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\UserExchange;
+use Illuminate\Support\Facades\Http;
 
 class MarketApiTest extends TestCase
 {
@@ -20,9 +21,9 @@ class MarketApiTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
-        $this->token = $this->user->createToken('test-token')->plainTextToken;
+        $this->token = $this->user->generateApiToken();
 
-        UserExchange::factory()->create([
+        UserExchange::factory()->withExchangeName('bybit')->create([
             'user_id' => $this->user->id,
             'is_active' => true,
         ]);
@@ -30,6 +31,7 @@ class MarketApiTest extends TestCase
 
     public function test_can_get_best_price()
     {
+        Http::fake(['*' => Http::response(['retCode' => 0, 'result' => ['list' => [['lastPrice' => '42000']]]])]);
         $response = $this->withHeaders([
             'Authorization' => 'Bearer ' . $this->token,
         ])->postJson('/api/v1/best-price', [
@@ -48,6 +50,10 @@ class MarketApiTest extends TestCase
                         'exchange',
                     ]
                 ]
-            ]);
+            ])
+            ->assertJsonPath('data.0.market', 'BTCUSDT')
+            ->assertJsonPath('data.0.best_price', 42000)
+            ->assertJsonPath('data.0.exchange', 'bybit');
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v5/market/tickers') && $request['category'] === 'spot' && $request['symbol'] === 'BTCUSDT');
     }
 }

@@ -173,12 +173,12 @@ class TrendLineSellZoneTest extends TestCase
         $this->assertSame(3, $result['trend_line_zones'][0]['score']);
     }
 
-    public function test_first_forty_percent_near_third_line_scores_five(): void
+    public function test_zone_scores_three_across_its_range(): void
     {
         $context = $this->context();
         $context['candles'][1]['close'] = 105;
         $result = $this->rule()->apply($context, []);
-        $this->assertSame(5, $result['trend_line_zones'][0]['score']);
+        $this->assertSame(3, $result['trend_line_zones'][0]['score']);
         $context['candles'][1]['close'] = 102;
         $this->assertSame(3, $this->rule()->apply($context, [])['trend_line_zones'][0]['score']);
         $context['candles'][1]['close'] = 105;
@@ -192,7 +192,22 @@ class TrendLineSellZoneTest extends TestCase
         }
         unset($candle);
         $result = $this->rule()->apply($context, []);
-        $this->assertSame(5, $result['trend_line_zones'][0]['score']);
+        $this->assertSame(3, $result['trend_line_zones'][0]['score']);
+    }
+
+    public function test_first_contact_sets_start_and_changes_intersection_range(): void
+    {
+        $validity = new class extends TrendLineValidity {
+            public function evaluate(array $line, array $candles, int $duration, int $until): array
+            {
+                $time = [1 => 100, 2 => 200, 3 => 320][$line['id']];
+                return ['valid' => true, 'contacts' => 2, 'coverage' => 0.5, 'first_contact' => $time, 'contact_points' => [['time' => $time, 'price' => $line['price'] + ($time - $line['start']) * $line['slope']]]];
+            }
+        };
+        $result = (new ThreeTrendLineZone($validity))->apply($this->context(), []);
+        $this->assertSame(100, $result['trend_line_contacts'][0]['time']);
+        $this->assertEquals(82, $result['trend_line_contacts'][0]['price']);
+        $this->assertSame([], $result['trend_line_zones']);
     }
 
     private function context(): array

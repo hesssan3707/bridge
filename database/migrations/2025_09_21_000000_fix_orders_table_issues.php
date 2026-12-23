@@ -21,7 +21,11 @@ return new class extends Migration
         
         // Update the status enum using raw SQL to include both 'canceled' and 'cancelled'
         // This ensures backward compatibility while fixing the issue
-        DB::statement("ALTER TABLE orders MODIFY COLUMN status ENUM('pending', 'filled', 'canceled', 'cancelled', 'expired', 'closed') DEFAULT 'pending'");
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('orders', fn (Blueprint $table) => $table->enum('status', ['pending', 'filled', 'canceled', 'cancelled', 'expired', 'closed'])->default('pending')->change());
+        } else {
+            DB::statement("ALTER TABLE orders MODIFY COLUMN status ENUM('pending', 'filled', 'canceled', 'cancelled', 'expired', 'closed') DEFAULT 'pending'");
+        }
     }
 
     /**
@@ -35,6 +39,10 @@ return new class extends Migration
         });
         
         // Revert status enum to original values
-        DB::statement("ALTER TABLE orders MODIFY COLUMN status ENUM('pending', 'filled', 'canceled', 'expired', 'closed') DEFAULT 'pending'");
+        if (DB::getDriverName() === 'sqlite') {
+            Schema::table('orders', fn (Blueprint $table) => $table->enum('status', ['pending', 'filled', 'canceled', 'expired', 'closed'])->default('pending')->change());
+        } else {
+            DB::statement("ALTER TABLE orders MODIFY COLUMN status ENUM('pending', 'filled', 'canceled', 'expired', 'closed') DEFAULT 'pending'");
+        }
     }
 };

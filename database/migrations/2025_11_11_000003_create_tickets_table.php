@@ -24,7 +24,11 @@ return new class extends Migration {
             $table->foreign('replied_by')->references('id')->on('users')->onDelete('set null');
         });
 
-        DB::statement('ALTER TABLE tickets ADD UNIQUE tickets_user_id_title_description_unique (user_id, title, description(50))');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('CREATE UNIQUE INDEX tickets_user_id_title_description_unique ON tickets (user_id, title, substr(description, 1, 50))');
+        } else {
+            DB::statement('ALTER TABLE tickets ADD UNIQUE tickets_user_id_title_description_unique (user_id, title, description(50))');
+        }
     }
 
     public function down(): void
