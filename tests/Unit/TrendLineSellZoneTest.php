@@ -164,6 +164,30 @@ class TrendLineSellZoneTest extends TestCase
         $this->assertSame([], $this->rule()->apply($context, [])['trend_line_zones']);
     }
 
+    public function test_intersections_after_first_contacts_are_accepted_within_previous_lines(): void
+    {
+        $validity = new class extends TrendLineValidity {
+            public function evaluate(array $line, array $candles, int $duration, int $until): array
+            {
+                return ['valid' => true, 'first_contact' => [126 => 1798279560, 128 => 1798324260, 129 => 1798351920][$line['id']]];
+            }
+        };
+        $context = [
+            'timeframe' => '1m', 'now' => 1798353180,
+            'shapes' => [
+                ['id' => 126, 'shape_type' => 'trendline', 'start_time' => 1798275420, 'end_time' => 1798395300, 'start_price' => 1554.0562160475, 'end_price' => 1583.1812238526],
+                ['id' => 128, 'shape_type' => 'trendline', 'start_time' => 1798319940, 'end_time' => 1798399620, 'start_price' => 1564.1936497034, 'end_price' => 1593.8818482672],
+                ['id' => 129, 'shape_type' => 'trendline', 'start_time' => 1798350780, 'end_time' => 1798380240, 'start_price' => 1574.7333624727, 'end_price' => 1601.2619700281],
+            ],
+            'candles' => [['time' => 1798353000, 'close' => 1600], ['time' => 1798353060, 'close' => 1600]],
+        ];
+        $result = (new ThreeTrendLineZone($validity))->apply($context, []);
+        $combination = $result['trend_line_diagnostics']['directions']['sell']['combinations'][0];
+        $this->assertTrue($combination['second_intersection']);
+        $this->assertTrue($combination['third_intersection']);
+        $this->assertCount(1, $result['trend_line_zones']);
+    }
+
     public function test_invalid_intermediate_line_does_not_hide_valid_triple(): void
     {
         $context = $this->context();
