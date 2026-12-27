@@ -52,6 +52,8 @@ class BybitCandles
                 ]);
                 if ($row->isDirty()) {
                     $row->save();
+                } elseif ($frame === '1m' && (!$row->updated_at || $row->updated_at->timestamp <= time() - 10)) {
+                    $row->touch();
                 }
             }
         }, 5);

@@ -12,11 +12,8 @@ class EconomicNewsController extends Controller
     public function upcomingUsd(): JsonResponse
     {
         $now = now()->utc();
-        $cutoff = $now->copy()->subMonth();
-
         try {
-            $result = DB::transaction(function () use ($now, $cutoff) {
-                DB::table('economic_news')->where('event_at', '<', $cutoff)->delete();
+            $result = DB::transaction(function () use ($now) {
                 DB::table('economic_news_syncs')->insertOrIgnore([
                     'provider' => 'forexfactory',
                     'created_at' => $now,
@@ -102,9 +99,6 @@ class EconomicNewsController extends Controller
                         ['impact', 'unit', 'estimate', 'previous', 'actual', 'updated_at']
                     );
                 }
-
-                DB::table('economic_news')->where('country', 'US')->whereBetween('event_at', [$from, $until])
-                    ->whereNotIn('event_key', array_column($events, 'event_key'))->delete();
 
                 DB::table('economic_news_syncs')->where('id', $sync->id)->update([
                     'checked_at' => $now,

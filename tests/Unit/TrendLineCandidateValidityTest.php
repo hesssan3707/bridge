@@ -31,16 +31,29 @@ class TrendLineCandidateValidityTest extends TestCase
         $this->assertSame([1], array_column($result['contact_points'], 'time'));
     }
 
-    public function test_higher_extreme_replaces_candidate_at_five_percent_but_not_in_the_gap(): void
+    public function test_closer_extreme_replaces_candidate_at_five_percent_but_not_in_the_gap(): void
     {
         foreach ([1, -1] as $orientation) {
             $line = ['start' => 1, 'end' => 101, 'price' => $orientation > 0 ? 100 : 200, 'slope' => $orientation > 0 ? -0.1 : 0.1];
             $candles = [];
-            foreach ([[1, 100, 90], [6, 101, 90], [12, 102, 90], [16, 98.5, 90]] as [$time, $high, $low]) {
+            foreach ([[1, 99, 90], [6, 99.25, 90], [12, 98.9, 90], [16, 98.5, 90]] as [$time, $high, $low]) {
                 $candles[] = ['time' => $time, 'high' => $orientation > 0 ? $high : 300 - $low, 'low' => $orientation > 0 ? $low : 300 - $high];
             }
             $result = (new TrendLineValidity())->evaluate($line, $candles, 1, 200);
             $this->assertSame([6, 16], array_column($result['contact_points'], 'time'));
+        }
+    }
+
+    public function test_equal_distance_replaces_candidate_but_farther_extreme_does_not(): void
+    {
+        foreach ([1, -1] as $orientation) {
+            $line = ['start' => 1, 'end' => 101, 'price' => $orientation > 0 ? 100 : 200, 'slope' => $orientation > 0 ? -0.5 : 0.5];
+            $candles = [];
+            foreach ([[1, 99, 90], [2, 100.5, 90], [3, 101, 90]] as [$time, $high, $low]) {
+                $candles[] = ['time' => $time, 'high' => $orientation > 0 ? $high : 300 - $low, 'low' => $orientation > 0 ? $low : 300 - $high];
+            }
+            $result = (new TrendLineValidity())->evaluate($line, $candles, 1, 200);
+            $this->assertSame([2], array_column($result['contact_points'], 'time'));
         }
     }
 
@@ -127,7 +140,7 @@ class TrendLineCandidateValidityTest extends TestCase
         foreach ([1, -1] as $orientation) {
             $line = ['start' => 1, 'end' => 101, 'price' => $orientation > 0 ? 100 : 200, 'slope' => $orientation > 0 ? -0.1 : 0.1];
             $candles = [];
-            foreach ([[1, 102, 99], [6, 98, 90], [11, 99, 90], [21, 98, 90]] as [$time, $high, $low]) {
+            foreach ([[1, 102, 99], [6, 96, 90], [11, 99, 90], [21, 98, 90]] as [$time, $high, $low]) {
                 $candles[] = ['time' => $time, 'high' => $orientation > 0 ? $high : 300 - $low, 'low' => $orientation > 0 ? $low : 300 - $high];
             }
             $result = (new TrendLineValidity())->evaluate($line, $candles, 1, 200);

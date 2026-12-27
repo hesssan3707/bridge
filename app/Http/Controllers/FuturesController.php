@@ -1885,6 +1885,7 @@ class FuturesController extends Controller
         $exchange = $currentExchange && $currentExchange->is_active
             ? strtolower($currentExchange->exchange_name)
             : 'bybit';
+        $exchange = $request->attributes->get('chart_monitor_exchange', $exchange);
         $fees = $currentExchange && $currentExchange->is_active
             ? \Illuminate\Support\Facades\Cache::remember('exchange-fees:' . $currentExchange->id, now()->addHour(), static fn () => [
                 'maker' => (float) ($currentExchange->maker_fee ?? 0.002),

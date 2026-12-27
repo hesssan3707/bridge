@@ -129,6 +129,15 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
     });
 
     Route::prefix('chart')->name('chart.')->group(function () {
+        Route::prefix('history')->name('history.')->controller(\App\Http\Controllers\ChartHistoryController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/data', 'data')->name('data');
+            Route::get('/sessions', 'sessions')->name('sessions');
+            Route::post('/sessions', 'store')->name('store');
+            Route::get('/sessions/{session}', 'show')->name('show');
+            Route::put('/sessions/{session}', 'update')->name('update');
+            Route::delete('/sessions/{session}', 'destroy')->name('destroy');
+        });
         Route::get('/', function () {
             abort_unless(strtolower((string) auth()->user()->email) === 'hesssan3506@gmail.com', 403);
 
@@ -148,18 +157,17 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
         Route::get('/analysis', [ThreeTrendLineController::class, 'analysis'])->name('analysis');
         Route::get('/exchange', [\App\Http\Controllers\ChartExchangeController::class, 'show'])->name('exchange.show');
         Route::get('/simulated-orders', [ThreeTrendLineController::class, 'simulatedOrders'])->name('simulated-orders');
+        Route::post('/order-score', [ThreeTrendLineController::class, 'orderScore'])->name('order-score');
+        Route::post('/independent-orders', [ThreeTrendLineController::class, 'createIndependentOrder'])->name('independent-orders.store');
+        Route::put('/independent-orders/{order}', [ThreeTrendLineController::class, 'updateIndependentOrder'])->name('independent-orders.update');
+        Route::delete('/independent-orders/{order}', [ThreeTrendLineController::class, 'deleteIndependentOrder'])->name('independent-orders.destroy');
         Route::post('/simulated-orders/synchronize', [ThreeTrendLineController::class, 'synchronizeSimulatedOrders'])->name('simulated-orders.synchronize');
-        Route::put('/simulated-orders/enabled', [ThreeTrendLineController::class, 'setOrdersEnabled'])->name('simulated-orders.enabled');
-        Route::post('/simulated-session', [ThreeTrendLineController::class, 'startSession'])->name('simulated-session.start');
-        Route::get('/simulated-session/history', [ThreeTrendLineController::class, 'sessionHistory'])->name('simulated-session.history');
+        Route::post('/simulated-orders/{order}/ignore-candle-gap', [ThreeTrendLineController::class, 'ignoreSimulatedOrderGap'])->name('simulated-orders.ignore-candle-gap');
         Route::post('/exchange', [\App\Http\Controllers\ChartExchangeController::class, 'update'])->name('exchange.update');
         Route::get('/lines', [ThreeTrendLineController::class, 'index'])->name('lines.index');
-        Route::get('/zone-settings', [ThreeTrendLineController::class, 'zoneSettings'])->name('zones.settings');
-        Route::put('/lines/{trendLine}/zone-settings', [ThreeTrendLineController::class, 'saveZoneSettings'])->name('zones.settings.save');
         Route::post('/lines', [ThreeTrendLineController::class, 'store'])->name('lines.store');
         Route::put('/lines/{trendLine}', [ThreeTrendLineController::class, 'update'])->name('lines.update');
         Route::post('/lines/{trendLine}/contact', [ThreeTrendLineController::class, 'toggleContact'])->name('lines.contact');
-        Route::post('/lines/{trendLine}/manual-entry', [ThreeTrendLineController::class, 'manualEntry'])->name('lines.manual-entry');
         Route::delete('/lines/{trendLine}', [ThreeTrendLineController::class, 'destroy'])->name('lines.destroy');
     });
 

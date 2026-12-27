@@ -24,52 +24,15 @@ class SimulatedZoneOrders
             return $this->close($zone, (float) $zone['take_profit'], 'take_profit');
         }
         foreach ($zone['entries'] as $index => $entry) {
-            if (($entry['status'] ?? 'pending') === 'pending' && empty($entry['score_disabled']) && ($buy ? $low <= (float) $entry['price'] : $high >= (float) $entry['price'])) {
+            if (($entry['status'] ?? 'pending') === 'pending' && empty($entry['score_disabled'])
+                && ($buy ? $low <= (float) $entry['price'] : $high >= (float) $entry['price'])
+                && (empty($zone['independent']) || ($low <= (float) $entry['price'] && $high >= (float) $entry['price']))) {
                 $this->fillEntry($zone, $index);
             }
         }
         if ($stopTouched && $this->openQuantity($zone) > 0) {
             return $this->close($zone, (float) $zone['stop_loss'], 'stop_loss');
         }
-        return $zone;
-    }
-
-    public function advance(array $zone, float $previousPrice, float $currentPrice): array
-    {
-        if (!is_finite($previousPrice) || !is_finite($currentPrice) || $previousPrice <= 0 || $currentPrice <= 0 || !in_array($zone['side'] ?? null, ['buy', 'sell'], true)) {
-            throw new InvalidArgumentException('Invalid simulated market price or direction.');
-        }
-
-        if (($zone['status'] ?? 'open') !== 'open') {
-            return $zone;
-        }
-
-        $events = [];
-        foreach ($zone['entries'] as $index => $entry) {
-            if (($entry['status'] ?? 'pending') === 'pending' && empty($entry['score_disabled']) && ($zone['side'] === 'buy' ? $currentPrice < $previousPrice : $currentPrice > $previousPrice) && $this->crossed($previousPrice, $currentPrice, (float) $entry['price'])) {
-                $events[] = ['type' => 'entry', 'price' => (float) $entry['price'], 'index' => $index];
-            }
-        }
-        foreach (['stop_loss', 'take_profit'] as $type) {
-            $upward = ($zone['side'] === 'buy') === ($type === 'take_profit');
-            if (($upward ? $currentPrice > $previousPrice : $currentPrice < $previousPrice) && $this->crossed($previousPrice, $currentPrice, (float) $zone[$type])) {
-                $events[] = ['type' => $type, 'price' => (float) $zone[$type]];
-            }
-        }
-        usort($events, static fn ($first, $second) => $currentPrice >= $previousPrice
-            ? $first['price'] <=> $second['price']
-            : $second['price'] <=> $first['price']);
-
-        foreach ($events as $event) {
-            if ($event['type'] === 'entry') {
-                $this->fillEntry($zone, $event['index']);
-                continue;
-            }
-            if ($this->openQuantity($zone) > 0) {
-                return $this->close($zone, $event['price'], $event['type']);
-            }
-        }
-
         return $zone;
     }
 
@@ -112,8 +75,4 @@ class SimulatedZoneOrders
         $zone['entry_fees_paid'] = (float) ($zone['entry_fees_paid'] ?? 0) + $entry['entry_fee'];
     }
 
-    private function crossed(float $previousPrice, float $currentPrice, float $level): bool
-    {
-        return $level > 0 && ($previousPrice < $level && $currentPrice >= $level || $previousPrice > $level && $currentPrice <= $level);
-    }
 }

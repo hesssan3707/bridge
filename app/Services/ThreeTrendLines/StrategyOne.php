@@ -20,6 +20,7 @@ class StrategyOne implements Strategy
             $result = $rule->apply($context, $result);
         }
 
+        $result['order_trade_zones'] ??= (new OrderTradeZones())->evaluate($context);
         return $result;
     }
 }

@@ -67,6 +67,18 @@ class EconomicNewsTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_news_older_than_a_month_is_preserved(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-15 12:00:00', 'UTC'));
+        \Illuminate\Support\Facades\DB::table('economic_news')->insert([
+            'event_key' => 'old', 'country' => 'US', 'event' => 'Old event', 'impact' => 'High',
+            'event_at' => '2026-01-01 12:00:00', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Http::fake(['nfs.faireconomy.media/*' => Http::response([])]);
+        (new EconomicNewsController())->upcomingUsd();
+        $this->assertDatabaseHas('economic_news', ['event_key' => 'old']);
+    }
+
     public function test_cached_events_remain_available_when_provider_fails(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-15 12:00:00', 'UTC'));
@@ -95,7 +107,7 @@ class EconomicNewsTest extends TestCase
         $this->assertSame(['Old', 'Recent', 'Today'], array_column($events, 'event'));
     }
 
-    public function test_successful_feed_is_refreshed_after_an_hour_and_removed_events_disappear(): void
+    public function test_successful_feed_is_refreshed_without_deleting_previous_events(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-15 12:00:00', 'UTC'));
         Http::fakeSequence()->push([
@@ -109,7 +121,7 @@ class EconomicNewsTest extends TestCase
         $this->assertTrue($controller->upcomingUsd()->getData(true)['cached']);
         Http::assertSentCount(1);
         $this->travel(1)->minute();
-        $this->assertSame(['Updated event'], array_column($controller->upcomingUsd()->getData(true)['events'], 'event'));
+        $this->assertEqualsCanonicalizing(['Removed event', 'Updated event'], array_column($controller->upcomingUsd()->getData(true)['events'], 'event'));
         Http::assertSentCount(2);
     }
 }

@@ -23,7 +23,7 @@ class TrendLineSnapshots
                 [$startPrice, $endPrice] = [$endPrice, $startPrice];
             }
             if ($end <= $start || $endPrice === $startPrice) continue;
-            $hash = hash('sha256', json_encode([5, $start, $end, $startPrice, $endPrice]));
+            $hash = hash('sha256', json_encode([6, $start, $end, $startPrice, $endPrice]));
             $record = $stored->get($shape['id']);
             $previousInput = $record ? json_decode($record->input, true) : [];
             $closedTimes = array_column(array_filter($candles, static fn ($candle) => (int) $candle['time'] + $duration <= time()), 'time');
@@ -35,7 +35,7 @@ class TrendLineSnapshots
             $line = ['start' => $start, 'end' => $end, 'price' => $startPrice, 'slope' => ($endPrice - $startPrice) / ($end - $start)];
             $lineCandles = array_values(array_filter($candles, static fn ($candle) => (int) $candle['time'] >= $start - 0.1 * ($end - $start)));
             $until = time();
-            $legacyHashes = [hash('sha256', json_encode([$start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([2, $start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([3, $start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([4, $start, $end, $startPrice, $endPrice]))];
+            $legacyHashes = [hash('sha256', json_encode([$start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([2, $start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([3, $start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([4, $start, $end, $startPrice, $endPrice])), hash('sha256', json_encode([5, $start, $end, $startPrice, $endPrice]))];
             if (!$revalidate && $record && in_array($record->geometry_hash, $legacyHashes, true)) {
                 if (!$lineCandles) {
                     $lineCandles = $previousInput['candles'] ?? [];

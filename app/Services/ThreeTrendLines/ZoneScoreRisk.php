@@ -11,7 +11,7 @@ class ZoneScoreRisk
         if (!is_finite($risk) || $risk <= 0 || !is_finite($score) || !is_finite($directionalRemaining)) {
             throw new InvalidArgumentException('Invalid score or risk.');
         }
-        $adjusted = $score <= 0 ? 0 : ($score <= 5 ? $risk * $score / 5 : $risk + $score - 5);
+        $adjusted = $score <= 0 ? 0 : $risk * min($score, 5) / 5;
         return max(0, min($adjusted, max(0, $directionalRemaining)));
     }
 }

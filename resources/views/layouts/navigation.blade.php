@@ -119,6 +119,8 @@
         padding: 9px 12px;
         border: 0;
         border-radius: 9px;
+        background: transparent;
+        box-shadow: none;
         color: #f1f5f9;
         font: inherit;
         font-size: .9rem;
@@ -323,7 +325,13 @@
         </div>
 
         @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
-            <a href="{{ route('chart.index') }}" style="margin: 0 15px;">چارت</a>
+            <div style="display: inline-block; position: relative; margin: 0 15px;">
+                <button type="button" onclick="toggleChartMenu(event)" aria-expanded="false" aria-controls="chartMenu">چارت <svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                <div id="chartMenu" class="dropdown-list">
+                    <a href="{{ route('chart.index') }}">چارت</a>
+                    <a href="{{ route('chart.history.index') }}">تاریخچه</a>
+                </div>
+            </div>
         @endif
 
         @if(!auth()->user()?->isInvestor())
@@ -380,9 +388,15 @@
         <a href="{{ route('api.documentation') }}">مستندات</a>
     @endif
 </div>
+@if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
+<div id="chart-mobile-menu" class="dropup-menu">
+    <a href="{{ route('chart.index') }}">چارت</a>
+    <a href="{{ route('chart.history.index') }}">تاریخچه</a>
+</div>
+@endif
 <nav class="mobile-footer-nav">
     @if(strtolower((string) auth()->user()?->email) === 'hesssan3506@gmail.com')
-        <a href="{{ route('chart.index') }}"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/></svg></span><span>چارت</span></a>
+        <button type="button" class="dropup-toggle" onclick="toggleChartMenu(event)" aria-controls="chart-mobile-menu" aria-expanded="false"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 7-8"/></svg></span><span>چارت</span></button>
     @endif
     @if(!auth()->user()?->isInvestor())
         <a href="{{ route('futures.order.create') }}">
@@ -470,6 +484,16 @@
             const adminMenuToggle = event.target.closest('[onclick*="toggleAdminMenu"]');
             const futuresMenuToggle = event.target.closest('[onclick*="toggleFuturesMenu"]');
             const strategiesMenuToggle = event.target.closest('[onclick*="toggleStrategiesMenu"]');
+            const chartMenuToggle = event.target.closest('[onclick*="toggleChartMenu"]');
+            if (!chartMenuToggle) {
+                ['chartMenu', 'chart-mobile-menu'].forEach(id => {
+                    const menu = document.getElementById(id);
+                    if (menu && !menu.contains(event.target)) {
+                        menu.style.display = 'none';
+                        document.querySelector(`[aria-controls="${id}"]`)?.setAttribute('aria-expanded', 'false');
+                    }
+                });
+            }
 
             if (!spotMenuToggle && spotMenu) {
                 spotMenu.style.display = 'none';
@@ -536,6 +560,15 @@
         const menu = document.getElementById('strategiesMenu');
         menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
         event.currentTarget.setAttribute('aria-expanded', String(menu.style.display !== 'none'));
+    }
+
+    function toggleChartMenu(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const menu = document.getElementById(event.currentTarget.getAttribute('aria-controls'));
+        const opening = menu.style.display === 'none';
+        menu.style.display = opening ? (menu.id === 'chartMenu' ? 'block' : 'flex') : 'none';
+        event.currentTarget.setAttribute('aria-expanded', String(opening));
     }
 
     function toggleDropUpMenu() {

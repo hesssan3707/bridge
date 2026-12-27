@@ -15,6 +15,22 @@ use Tests\TestCase;
 
 class BybitCandleSyncTest extends TestCase
 {
+    public function test_unchanged_live_candle_refreshes_feed_receipt_time(): void
+    {
+        ManagedMarket::create(['symbol' => 'BTCUSDT', 'is_active' => true]);
+        $minute = intdiv(time(), 60) * 60;
+        $event = ['exchange'=>'bybit', 'symbol'=>'BTCUSDT', 'ts'=>time() * 1000, 'bar'=>[
+            'start'=>$minute * 1000, 'open'=>'100', 'high'=>'105', 'low'=>'99', 'close'=>'104',
+        ]];
+        $service = new BybitCandles();
+        $service->record($event);
+        DB::table('prices')->where('exchange', 'bybit')->where('market', 'BTCUSDT')->where('timeframe', '1m')->update(['updated_at'=>now()->subSeconds(20)]);
+        $event['ts']++;
+        $service->record($event);
+        $updated = DB::table('prices')->where('exchange', 'bybit')->where('market', 'BTCUSDT')->where('timeframe', '1m')->value('updated_at');
+        $this->assertLessThan(10, now()->timestamp - Carbon::parse($updated)->timestamp);
+    }
+
     public function test_chart_uses_default_dex_candles_and_utc_history(): void
     {
         config(['app.timezone' => 'Asia/Tehran']);

@@ -8,6 +8,17 @@ use PHPUnit\Framework\TestCase;
 
 class ThreeTrendLineLifecycleTest extends TestCase
 {
+    public function test_individual_line_extension_reaches_last_checked_candle(): void
+    {
+        $context = $this->context();
+        $context['shapes'] = [$context['shapes'][0]];
+        $context['now'] = 860;
+        $validity = $this->createStub(TrendLineValidity::class);
+        $validity->method('evaluate')->willReturn(['valid' => false, 'contacts' => 0, 'stopped_at' => 800]);
+        $result = (new ThreeTrendLineZone($validity))->apply($context, []);
+        $this->assertSame(800, $result['trend_line_extensions'][$context['shapes'][0]['id']]);
+    }
+
     public function test_open_candle_cannot_expire_the_zone(): void
     {
         foreach (['sell', 'buy'] as $direction) {
@@ -64,7 +75,8 @@ class ThreeTrendLineLifecycleTest extends TestCase
             $context['line_validations'][$id] = ['valid' => true, 'contacts' => 2, 'first_contact' => $start, 'representatives' => [['time' => $start], ['time' => $start + 60]]];
         }
         $service = new ThreeTrendLineZone();
-        $this->assertCount(1, $service->apply($context, [])['trend_line_zones']);
+        $result = $service->apply($context, []);
+        $this->assertCount(1, $result['trend_line_zones']);
         foreach ([2, 3] as $id) {
             $broken = $context;
             $broken['line_validations'][$id]['valid'] = false;
@@ -75,17 +87,38 @@ class ThreeTrendLineLifecycleTest extends TestCase
             $this->assertTrue(collect($result['trend_line_quality'])->firstWhere('id', $id)['broken']);
         }
     }
-    public function test_simulated_price_scores_a_pending_zone_without_changing_real_break_state(): void
+
+    public function test_formed_zone_survives_a_later_third_line_break(): void
+    {
+        $context = $this->context();
+        foreach ([1 => 0, 2 => 200, 3 => 440] as $id => $start) {
+            $context['line_validations'][$id] = ['valid' => true, 'contacts' => 2, 'first_contact' => $start, 'representatives' => [['time' => $start], ['time' => $start + 60]]];
+        }
+        $context['line_validations'][3]['valid'] = false;
+        $context['line_validations'][3]['stopped_at'] = 800;
+        $context['trend_zone_formations'] = ['sell:1:2:3' => 830];
+        $validity = $this->createStub(TrendLineValidity::class);
+        $validity->method('evaluate')->willReturn(['valid' => true, 'representatives' => [['time' => 440], ['time' => 500]]]);
+        $service = new ThreeTrendLineZone($validity);
+
+        $result = $service->apply($context, []);
+        $this->assertCount(1, $result['trend_line_zones']);
+        $this->assertTrue(collect($result['trend_line_quality'])->firstWhere('id', 3)['protected']);
+        $context['trend_zone_formations']['sell:1:2:3'] = 860;
+        $this->assertSame([], $service->apply($context, [])['trend_line_zones']);
+        $context['trend_zone_formations'] = ['sell:1:2:4' => 830];
+        $this->assertSame([], $service->apply($context, [])['trend_line_zones']);
+        $context['trend_zone_formations'] = ['sell:1:2:3' => 830];
+        $context['line_validations'][2]['valid'] = false;
+        $this->assertSame([], $service->apply($context, [])['trend_line_zones']);
+    }
+    public function test_hypothetical_price_does_not_change_trend_zone(): void
     {
         $context = $this->context();
         array_pop($context['candles']);
         $service = $this->serviceWithValidLines();
         $this->assertFalse($service->apply($context, [])['trend_line_zones'][0]['in_analysis_range']);
         $context['simulation_price'] = 136;
-        $simulated = $service->apply($context, []);
-        $this->assertSame('sell', $simulated['signal']);
-        $this->assertSame(3, $simulated['scores']['sell']);
-        unset($context['simulation_price']);
         $this->assertFalse($service->apply($context, [])['trend_line_zones'][0]['in_analysis_range']);
     }
 

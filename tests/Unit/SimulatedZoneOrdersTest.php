@@ -19,22 +19,6 @@ class SimulatedZoneOrdersTest extends TestCase
         $this->assertEqualsWithDelta(39.12, $closed['realized_profit'], 0.000001);
     }
 
-    public function test_crossing_fills_entries_then_closes_at_stop(): void
-    {
-        $zone = [
-            'side' => 'buy', 'status' => 'open', 'stop_loss' => 80, 'take_profit' => 120,
-            'entries' => [
-                ['price' => 100, 'quantity' => 2, 'status' => 'pending'],
-                ['price' => 90, 'quantity' => 1, 'status' => 'pending'],
-            ],
-        ];
-        $result = (new SimulatedZoneOrders())->advance($zone, 110, 75);
-
-        $this->assertSame('closed', $result['status']);
-        $this->assertSame('stop_loss', $result['close_reason']);
-        $this->assertEqualsWithDelta(-50, $result['realized_profit'], 0.000001);
-    }
-
     public function test_market_close_cancels_pending_entries(): void
     {
         $zone = [
@@ -47,18 +31,6 @@ class SimulatedZoneOrdersTest extends TestCase
 
         $this->assertSame('cancelled', $result['entries'][1]['status']);
         $this->assertEqualsWithDelta(10, $result['realized_profit'], 0.000001);
-    }
-
-    public function test_buy_limit_is_not_filled_by_an_upward_crossing(): void
-    {
-        $zone = [
-            'side' => 'buy', 'status' => 'open', 'stop_loss' => 80, 'take_profit' => 120,
-            'entries' => [['price' => 100, 'quantity' => 1, 'status' => 'pending']],
-        ];
-
-        $result = (new SimulatedZoneOrders())->advance($zone, 90, 105);
-
-        $this->assertSame('pending', $result['entries'][0]['status']);
     }
 
     public function test_candle_fills_entries_and_gives_stop_priority_over_target(): void

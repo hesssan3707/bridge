@@ -14,7 +14,7 @@ class ZoneScoreRiskTest extends TestCase
         $this->assertEquals(2, $risk->effective(10, 1, 30));
         $this->assertEquals(8, $risk->effective(10, 4, 30));
         $this->assertEquals(10, $risk->effective(10, 5, 30));
-        $this->assertEquals(11, $risk->effective(10, 6, 30));
-        $this->assertEquals(10.5, $risk->effective(10, 6, 10.5));
+        $this->assertEquals(10, $risk->effective(10, 6, 30));
+        $this->assertEquals(9.5, $risk->effective(10, 6, 9.5));
     }
 }

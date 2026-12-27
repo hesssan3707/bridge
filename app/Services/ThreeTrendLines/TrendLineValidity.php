@@ -72,7 +72,7 @@ class TrendLineValidity
                 $candidates[] = $candidate;
                 $candidate = ['time' => $time, 'extreme' => $extreme, 'high' => (float) $candle['high'], 'low' => (float) $candle['low']];
                 $opposite = $other;
-            } elseif ($distance <= 5 * $length && $orientation * $extreme > $orientation * $candidate['extreme']) {
+            } elseif ($distance <= 5 * $length && abs($extreme - $price) <= abs($candidate['extreme'] - $priceAt($candidate['time']))) {
                 $candidate = ['time' => $time, 'extreme' => $extreme, 'high' => (float) $candle['high'], 'low' => (float) $candle['low']];
                 $opposite = $other;
             }

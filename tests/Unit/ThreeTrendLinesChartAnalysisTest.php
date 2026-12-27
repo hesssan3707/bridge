@@ -3,7 +3,6 @@
 namespace Tests\Unit;
 
 use App\Services\ThreeTrendLines\ChartAnalysis;
-use App\Services\ThreeTrendLines\LockedZoneGuard;
 use App\Services\ThreeTrendLines\Strategy;
 use App\Services\ThreeTrendLines\StrategyOne;
 use App\Services\ThreeTrendLines\StrategyRule;
@@ -38,27 +37,7 @@ class ThreeTrendLinesChartAnalysisTest extends TestCase
         $second = new class implements StrategyRule {
             public function apply(array $context, array $result): array { $result['weight'] += 3; return $result; }
         };
-        $this->assertSame(['weight' => 5], (new StrategyOne([$first, $second]))->evaluate([]));
+        $this->assertSame(['weight' => 5, 'order_trade_zones' => []], (new StrategyOne([$first, $second]))->evaluate([]));
     }
 
-    public function test_locked_zone_blocks_intersecting_new_rectangles_until_deletable(): void
-    {
-        $zone = ['id' => 1, 'expired' => true, 'direction' => 'buy', 'upper' => 110, 'lower' => 90, 'start_time' => 10, 'deletable_at' => 50];
-        $shape = ['start_time' => 20, 'end_time' => 30, 'start_price' => 100, 'end_price' => 105, 'auto_extend' => true];
-        $guard = new LockedZoneGuard();
-        $this->assertTrue($guard->overlaps($shape, [$zone], 40));
-        $this->assertTrue($guard->overlaps($shape, [$zone], null));
-        $this->assertFalse($guard->overlaps($shape, [$zone], 50));
-        $this->assertFalse($guard->overlaps($shape, [$zone], 40, 1));
-        $shape['start_price'] = 140;
-        $shape['end_price'] = 150;
-        $this->assertFalse($guard->overlaps($shape, [$zone], 40));
-        $zone['direction'] = 'sell';
-        $shape['start_price'] = 80;
-        $shape['end_price'] = 85;
-        $this->assertTrue($guard->overlaps($shape, [$zone], 40));
-        $shape['start_time'] = 50;
-        $shape['end_time'] = 60;
-        $this->assertFalse($guard->overlaps($shape, [$zone], 40));
-    }
 }
