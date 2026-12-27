@@ -578,8 +578,8 @@
                                 @endif
                                 <button type="button" class="btn btn-primary exchange-fees-open"
                                         data-action="{{ route('exchanges.fees', $exchange) }}"
-                                        data-maker="{{ number_format((float) ($exchange->maker_fee ?? 0.002), 3, '.', '') }}"
-                                        data-taker="{{ number_format((float) ($exchange->taker_fee ?? 0.006), 3, '.', '') }}">
+                                        data-maker="{{ rtrim(rtrim(number_format((float) ($exchange->maker_fee ?? 0.0002), 5, '.', ''), '0'), '.') }}"
+                                        data-taker="{{ rtrim(rtrim(number_format((float) ($exchange->taker_fee ?? 0.0006), 5, '.', ''), '0'), '.') }}">
                                     <i class="fas fa-coins"></i> ثبت کارمزدها
                                 </button>
                             @endif
@@ -638,11 +638,11 @@
                     <div class="alert-modal-body">
                         <div class="form-group">
                             <label for="exchangeMakerFee">کارمزد میکر</label>
-                            <input id="exchangeMakerFee" type="number" name="maker_fee" min="0" max="1" step="0.001" required>
+                            <input id="exchangeMakerFee" type="number" name="maker_fee" min="0" max="1" step="0.00001" required>
                         </div>
                         <div class="form-group">
                             <label for="exchangeTakerFee">کارمزد تیکر</label>
-                            <input id="exchangeTakerFee" type="number" name="taker_fee" min="0" max="1" step="0.001" required>
+                            <input id="exchangeTakerFee" type="number" name="taker_fee" min="0" max="1" step="0.00001" required>
                         </div>
                     </div>
                     <div class="alert-modal-footer"><button type="submit" class="btn btn-primary">ذخیره کارمزدها</button></div>

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\ThreeTrendLines\TrendZoneBreakCleanup;
+use App\Services\ThreeTrendLines\TrendLineSnapshots;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,7 +35,7 @@ class TrendZoneBreakCleanupTest extends TestCase
             DB::table('strategy_trend_lines')->insert(['id' => $id, 'user_id' => 1, 'strategy_id' => 1, 'symbol' => 'BTCUSDT', 'shape_type' => 'trendline', 'start_time' => 100, 'end_time' => 200, 'start_price' => 10, 'end_price' => 20]);
         }
         DB::table('chart_trend_zone_formations')->insert(['first_line_id' => 1, 'second_line_id' => 2, 'third_line_id' => 3, 'exchange' => 'bybit', 'timeframe' => '1m', 'direction' => 'sell', 'formed_at' => 250, 'active' => false]);
-        DB::table('chart_trend_line_validations')->insert(['trend_line_id' => 2, 'exchange' => 'bybit', 'timeframe' => '1m', 'geometry_hash' => hash('sha256', json_encode([5, 100, 200, 10.0, 20.0])), 'quality' => json_encode(['valid' => false, 'stopped_at' => 240])]);
+        DB::table('chart_trend_line_validations')->insert(['trend_line_id' => 2, 'exchange' => 'bybit', 'timeframe' => '1m', 'geometry_hash' => TrendLineSnapshots::geometryHash(100, 200, 10.0, 20.0), 'quality' => json_encode(['valid' => false, 'stopped_at' => 240])]);
     }
 
     public function test_closed_break_after_formation_deletes_third_line_even_after_zone_expiry(): void

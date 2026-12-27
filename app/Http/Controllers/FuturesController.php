@@ -1886,12 +1886,15 @@ class FuturesController extends Controller
             ? strtolower($currentExchange->exchange_name)
             : 'bybit';
         $exchange = $request->attributes->get('chart_monitor_exchange', $exchange);
+        if ($currentExchange && strtolower($currentExchange->exchange_name) !== $exchange) {
+            $currentExchange = $request->user()?->getExchange($exchange);
+        }
         $fees = $currentExchange && $currentExchange->is_active
-            ? \Illuminate\Support\Facades\Cache::remember('exchange-fees:' . $currentExchange->id, now()->addHour(), static fn () => [
-                'maker' => (float) ($currentExchange->maker_fee ?? 0.002),
-                'taker' => (float) ($currentExchange->taker_fee ?? 0.006),
-            ])
-            : ['maker' => 0.002, 'taker' => 0.006];
+            ? [
+                'maker' => (float) ($currentExchange->maker_fee ?? 0.0002),
+                'taker' => (float) ($currentExchange->taker_fee ?? 0.0006),
+            ]
+            : ['maker' => 0.0002, 'taker' => 0.0006];
         $candleQuery = Price::query()
             ->where('exchange', $exchange)
             ->where('market', $symbol)

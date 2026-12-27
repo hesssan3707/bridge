@@ -155,6 +155,7 @@ class SimulatedOrderStore
             if ($risk <= 0 || $balance <= 0) throw new InvalidArgumentException('Original risk balance is unavailable.');
             $otherRisk = (float) DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('status', 'open')->where('id', '!=', $orderId)->sum('risk_percent');
             $effective = round(app(ZoneScoreRisk::class)->effective($risk, (float) $score, 30 - $otherRisk), 4);
+            $this->refreshPendingFees($state, $expected['fees'] ?? null);
             $entry = &$state['entries'][0];
             $filledRisk = 0.0;
             if (($entry['status'] ?? null) === 'pending') {
@@ -251,9 +252,9 @@ class SimulatedOrderStore
         });
     }
 
-    public function advanceIndependentCandle(int $userId, int $orderId, array $candle, array $zones, array $trendZones, array $news): array
+    public function advanceIndependentCandle(int $userId, int $orderId, array $candle, array $zones, array $trendZones, array $news, ?array $fees = null): array
     {
-        return DB::transaction(function () use ($userId, $orderId, $candle, $zones, $trendZones, $news) {
+        return DB::transaction(function () use ($userId, $orderId, $candle, $zones, $trendZones, $news, $fees) {
             DB::table('users')->where('id', $userId)->lockForUpdate()->first();
             $account = DB::table('chart_simulated_accounts')->where('user_id', $userId)->lockForUpdate()->first();
             if (!$account) throw new InvalidArgumentException('Simulated account not found.');
@@ -270,14 +271,13 @@ class SimulatedOrderStore
             if ($analysisDuration <= 0) throw new InvalidArgumentException('Invalid order timeframe.');
             $duration = 60;
             if (($state['entries'][0]['status'] ?? null) === 'pending' && $time >= (int) $state['end_time']) {
-                DB::table('chart_simulated_orders')->where('id', $orderId)->delete();
-                $state['status'] = 'deleted';
-                return $state;
+                return $this->expireIndependentOrder($orderId, $state, $candle);
             }
             $otherRisk = (float) DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('status', 'open')->where('id', '!=', $orderId)->sum('risk_percent');
             $baseRisk = (float) $state['base_risk_percent'];
             $riskBalance = (float) $state['risk_balance'];
             if ($riskBalance <= 0 || $baseRisk <= 0) throw new InvalidArgumentException('Original risk balance is unavailable.');
+            $this->refreshPendingFees($state, $fees);
             [$effective, $filledRisk] = $this->scoreIndependentState($state, $zones, $trendZones, $news, $time, $analysisDuration, $otherRisk);
             $state['score_candle_time'] = $time;
             $state['score_revision'] = (int) ($state['score_revision'] ?? 0) + 1;
@@ -290,9 +290,7 @@ class SimulatedOrderStore
             if (($state['entries'][0]['status'] ?? null) === 'pending' && $time + $duration > (int) $state['start_time']) {
                 $remainingStart = min((int) $state['end_time'], $time + $duration);
                 if ($remainingStart >= (int) $state['end_time']) {
-                    DB::table('chart_simulated_orders')->where('id', $orderId)->delete();
-                    $state['status'] = 'deleted';
-                    return $state;
+                    return $this->expireIndependentOrder($orderId, $state, $candle);
                 }
                 $state['start_time'] = $remainingStart;
                 $state['consumed_until'] = $remainingStart;
@@ -307,6 +305,34 @@ class SimulatedOrderStore
             $this->settle($account, $state, $previousFees);
             return $state;
         });
+    }
+
+    private function expireIndependentOrder(int $orderId, array $state, array $candle): array
+    {
+        $state['status'] = 'expired';
+        $state['entries'][0]['status'] = 'cancelled';
+        $state['last_candle_time'] = (int) $candle['time'];
+        unset($state['first_candle_pending']);
+        DB::table('chart_simulated_orders')->where('id', $orderId)->update([
+            'status' => 'expired', 'risk_percent' => 0, 'risk_amount' => 0,
+            'last_price' => (float) $candle['close'], 'state' => json_encode($state, JSON_THROW_ON_ERROR), 'updated_at' => now(),
+        ]);
+        return $state;
+    }
+
+    private function refreshPendingFees(array &$state, ?array $fees): void
+    {
+        if (($state['entries'][0]['status'] ?? null) !== 'pending' || $fees === null) return;
+        foreach (['maker', 'taker'] as $type) {
+            if (!isset($fees[$type]) || !is_numeric($fees[$type]) || !is_finite((float) $fees[$type]) || (float) $fees[$type] < 0) throw new InvalidArgumentException('Invalid exchange fees.');
+        }
+        $state['maker_fee'] = (float) $fees['maker'];
+        $state['taker_fee'] = (float) $fees['taker'];
+        $sizing = app(ZoneOrderSizing::class)->calculateAllocated(
+            [['price' => $state['entries'][0]['price'], 'volume' => 100]], (float) $state['stop_loss'], (float) $state['take_profit'],
+            (float) $state['risk_balance'], (float) $state['base_risk_percent'], $state['maker_fee'], $state['taker_fee']
+        );
+        $state['entries'][0]['score_base_quantity'] = $sizing['quantity'];
     }
 
     private function scoreIndependentState(array &$state, array $zones, array $trendZones, array $news, int $time, int $analysisDuration, float $otherRisk): array

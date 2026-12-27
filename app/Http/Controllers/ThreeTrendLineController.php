@@ -46,7 +46,7 @@ class ThreeTrendLineController extends Controller
         try {
             $details = app(\App\Services\ThreeTrendLines\OrderScore::class)->evaluate(
                 $input, $result['strategies'][0]['order_trade_zones'] ?? [], $result['strategies'][0]['trend_line_zones'] ?? [],
-                $news, $now->timestamp, $storedState === null ? $chart['fees'] : ['maker' => $storedState['maker_fee'], 'taker' => $storedState['taker_fee']]
+                $news, $now->timestamp, $storedState === null || ($storedState['entries'][0]['status'] ?? null) === 'pending' ? $chart['fees'] : ['maker' => $storedState['maker_fee'], 'taker' => $storedState['taker_fee']]
             );
         } catch (\InvalidArgumentException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
@@ -55,7 +55,7 @@ class ThreeTrendLineController extends Controller
         if ($storedState !== null) {
             try {
                 $updatedState = app(\App\Services\ThreeTrendLines\SimulatedOrderStore::class)->refreshIndependentScore(
-                    $request->user()->id, (int) $input['order_id'], (int) $input['score_revision'], $input + ['exchange' => $chart['exchange']], $details
+                    $request->user()->id, (int) $input['order_id'], (int) $input['score_revision'], $input + ['exchange' => $chart['exchange'], 'fees' => $chart['fees']], $details
                 );
             } catch (\InvalidArgumentException $exception) {
                 return response()->json(['message' => $exception->getMessage()], 409);

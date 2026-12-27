@@ -630,8 +630,8 @@ class ExchangeController extends Controller
         $user = $request->user();
         abort_if($user->isInvestor() || $exchange->user_id !== $user->getAccountOwner()->id, 403);
         $fees = $request->validate([
-            'maker_fee' => 'required|numeric|between:0,1|decimal:0,3',
-            'taker_fee' => 'required|numeric|between:0,1|decimal:0,3',
+            'maker_fee' => 'required|numeric|between:0,1|decimal:0,5',
+            'taker_fee' => 'required|numeric|between:0,1|decimal:0,5',
         ]);
         $exchange->update($fees);
         \Illuminate\Support\Facades\Cache::forget('exchange-fees:' . $exchange->id);

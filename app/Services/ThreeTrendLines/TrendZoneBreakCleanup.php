@@ -32,7 +32,7 @@ class TrendZoneBreakCleanup
                 $start = (int) $second->start_time; $end = (int) $second->end_time;
                 $startPrice = (float) $second->start_price; $endPrice = (float) $second->end_price;
                 if ($start > $end) { [$start, $end] = [$end, $start]; [$startPrice, $endPrice] = [$endPrice, $startPrice]; }
-                if ($snapshot->geometry_hash !== hash('sha256', json_encode([5, $start, $end, $startPrice, $endPrice]))) continue;
+                if ($snapshot->geometry_hash !== TrendLineSnapshots::geometryHash($start, $end, $startPrice, $endPrice)) continue;
                 $quality = json_decode($snapshot->quality, true);
                 $stoppedAt = $quality['stopped_at'] ?? null;
                 if (!empty($quality['valid']) || $stoppedAt === null || (int) $stoppedAt + $duration <= (int) $row->formed_at || (int) $stoppedAt + $duration > time()) continue;

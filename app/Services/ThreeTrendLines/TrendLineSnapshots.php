@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\DB;
 
 class TrendLineSnapshots
 {
+    public static function geometryHash(int $start, int $end, float $startPrice, float $endPrice): string
+    {
+        return hash('sha256', json_encode([6, $start, $end, $startPrice, $endPrice]));
+    }
+
     public function get(array $shapes, array $candles, string $exchange, string $timeframe, int $duration, bool $revalidate = false): array
     {
         $ids = array_column($shapes, 'id');
@@ -23,7 +28,7 @@ class TrendLineSnapshots
                 [$startPrice, $endPrice] = [$endPrice, $startPrice];
             }
             if ($end <= $start || $endPrice === $startPrice) continue;
-            $hash = hash('sha256', json_encode([6, $start, $end, $startPrice, $endPrice]));
+            $hash = self::geometryHash($start, $end, $startPrice, $endPrice);
             $record = $stored->get($shape['id']);
             $previousInput = $record ? json_decode($record->input, true) : [];
             $closedTimes = array_column(array_filter($candles, static fn ($candle) => (int) $candle['time'] + $duration <= time()), 'time');

@@ -1066,7 +1066,7 @@
         renderOrderTable('ttl-orders-reached', ['بازار', 'جهت', 'حجم', 'قیمت ورود', 'وضعیت'], open, {sideColumn:1});
         renderOrderTable('ttl-orders-pending', ['بازار', 'جهت', 'حجم', 'قیمت ورود', 'وضعیت'], pending, {sideColumn:1});
         const history = simulatedSnapshot.history || [];
-        renderOrderTable('ttl-orders-history', ['بازار', 'جهت', 'وضعیت', 'سود و زیان', 'زمان'], history.map(order => [order.symbol, order.side === 'buy' ? 'خرید' : 'فروش', order.status === 'cancelled' ? 'لغوشده' : order.status === 'closed' ? 'بسته‌شده' : order.status, formatProfitLoss(order.state.realized_profit), order.updated_at]), {sideColumn:1, profitColumn:3});
+        renderOrderTable('ttl-orders-history', ['بازار', 'جهت', 'وضعیت', 'سود و زیان', 'زمان'], history.map(order => [order.symbol, order.side === 'buy' ? 'خرید' : 'فروش', order.status === 'cancelled' ? 'لغوشده' : order.status === 'expired' ? 'منقضی‌شده' : order.status === 'closed' ? 'بسته‌شده' : order.status, formatProfitLoss(order.state.realized_profit), order.updated_at]), {sideColumn:1, profitColumn:3});
         const realized = history.reduce((sum, order) => sum + Number(order.state.realized_profit || 0), 0);
         const balance = exchangeState?.connected ? exchangeState.balance : simulatedSnapshot.balance;
         renderOrderTable('ttl-account-status', [], [['نوع حساب', exchangeState?.connected ? 'صرافی' : 'شبیه‌سازی'], ['موجودی', balance == null ? '—' : `${formatProfitLoss(balance)} USDT`], ['معاملات باز', open.length], ['سفارش‌های در انتظار', pending.length], ['سود و زیان تحقق‌یافته شبیه‌سازی', `${formatProfitLoss(realized)} USDT`]], {profitRow:4});
@@ -2476,11 +2476,16 @@
             }
         }
     }, {passive: false, capture: true});
+    let chartPointer = null;
     el.addEventListener('pointerdown', event => {
+        if (event.button === 0) chartPointer = {id:event.pointerId, x:event.clientX, y:event.clientY, moved:false};
         const bounds = el.getBoundingClientRect();
         if (event.button === 0 && !activeTool && selectedShapeId === null && event.clientX - bounds.left < chart.timeScale().width() && event.clientY - bounds.top < el.clientHeight - chart.timeScale().height()) el.classList.add('is-panning');
     });
     window.addEventListener('pointerup', () => el.classList.remove('is-panning'));
+    window.addEventListener('pointermove', event => {
+        if (chartPointer && chartPointer.id === event.pointerId && Math.hypot(event.clientX - chartPointer.x, event.clientY - chartPointer.y) >= 6) chartPointer.moved = true;
+    });
     window.addEventListener('pointercancel', () => el.classList.remove('is-panning'));
     window.addEventListener('blur', () => el.classList.remove('is-panning'));
     let touchStart = null;
@@ -2530,6 +2535,8 @@
     });
     el.addEventListener('pointercancel', () => { touchStart = null; });
     el.addEventListener('click', function (event) {
+        if (!activeTool && chartPointer?.moved) { chartPointer = null; return; }
+        chartPointer = null;
         const bounds = el.getBoundingClientRect();
         const point = pointFromChartCoordinates(event.clientX - bounds.left, event.clientY - bounds.top);
         if (!activeTool && point && toggleContactAt(point)) { event.stopPropagation(); return; }
@@ -2571,8 +2578,9 @@
             const nearby = [renderedCandles[low - 1], renderedCandles[low]].filter(Boolean)
                 .map(candle => chart.timeScale().timeToCoordinate(candle.time)).filter(Number.isFinite);
             const candleX = nearby.length ? nearby.reduce((closest, coordinate) => Math.abs(coordinate - x) < Math.abs(closest - x) ? coordinate : closest) : null;
-            crosshairX.hidden = !Number.isFinite(candleX);
-            if (Number.isFinite(candleX)) crosshairX.style.left = `${candleX}px`;
+            const candleUnderPointer = Number.isFinite(candleX) && Math.abs(candleX - x) <= chart.timeScale().options().barSpacing / 2;
+            crosshairX.hidden = !candleUnderPointer;
+            if (candleUnderPointer) crosshairX.style.left = `${candleX}px`;
             crosshairY.style.top = `${y}px`;
             const price = series.coordinateToPrice(y);
             if (price === null) axisCursor.hidden = true;

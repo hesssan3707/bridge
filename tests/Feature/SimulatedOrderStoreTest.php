@@ -193,7 +193,7 @@ class SimulatedOrderStoreTest extends TestCase
         $this->assertLessThanOrEqual(30, (float) DB::table('chart_simulated_orders')->where('status', 'open')->sum('risk_percent'));
     }
 
-    public function test_zero_score_order_is_deleted_only_when_its_width_enters_history(): void
+    public function test_zero_score_order_expires_only_when_its_width_enters_history(): void
     {
         $store = app(SimulatedOrderStore::class);
         $order = $store->createIndependent(1, 'BTCUSDT', 'buy', 5, null, 110, 100, 90, 120, 60, 240, '1m', 'bybit', 60, 0, 0, ['score' => 5]);
@@ -202,8 +202,10 @@ class SimulatedOrderStoreTest extends TestCase
         $this->assertSame('pending', $first['entries'][0]['status']);
         $this->assertTrue(DB::table('chart_simulated_orders')->where('id', $order['id'])->exists());
         $last = $store->advanceIndependentCandle(1, $order['id'], ['time' => 180, 'low' => 95, 'high' => 115, 'close' => 105], [], [], $news);
-        $this->assertSame('deleted', $last['status']);
-        $this->assertFalse(DB::table('chart_simulated_orders')->where('id', $order['id'])->exists());
+        $this->assertSame('expired', $last['status']);
+        $this->assertSame('cancelled', $last['entries'][0]['status']);
+        $this->assertDatabaseHas('chart_simulated_orders', ['id' => $order['id'], 'status' => 'expired', 'risk_amount' => 0]);
+        $this->assertSame('expired', $store->snapshot(1)['history'][0]['status']);
         $this->assertEquals(1000, $store->snapshot(1)['balance']);
     }
 
@@ -229,8 +231,8 @@ class SimulatedOrderStoreTest extends TestCase
         $second = $store->advanceIndependentCandle(1, $order['id'], ['time'=>240, 'low'=>90, 'high'=>99, 'close'=>98], [], [], []);
         $this->assertSame(300, $second['start_time']);
         $last = $store->advanceIndependentCandle(1, $order['id'], ['time'=>300, 'low'=>90, 'high'=>99, 'close'=>98], [], [], []);
-        $this->assertSame('deleted', $last['status']);
-        $this->assertFalse(DB::table('chart_simulated_orders')->where('id', $order['id'])->exists());
+        $this->assertSame('expired', $last['status']);
+        $this->assertDatabaseHas('chart_simulated_orders', ['id' => $order['id'], 'status' => 'expired']);
     }
 
     public function test_filled_order_does_not_consume_or_expire(): void
@@ -256,7 +258,7 @@ class SimulatedOrderStoreTest extends TestCase
         $second = $store->advanceIndependentCandle(1, $order['id'], ['time'=>660, 'low'=>90, 'high'=>99, 'close'=>98], [], [], []);
         $this->assertSame(720, $second['start_time']);
         $last = $store->advanceIndependentCandle(1, $order['id'], ['time'=>720, 'low'=>90, 'high'=>99, 'close'=>98], [], [], []);
-        $this->assertSame('deleted', $last['status']);
+        $this->assertSame('expired', $last['status']);
     }
 
     public function test_higher_timeframe_order_executes_closed_one_minute_candles(): void

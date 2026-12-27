@@ -191,7 +191,10 @@
     function changeSpeed(delta) { if (!state) return; state.speed = Math.min(4, Math.max(1, state.speed + delta)); if (timer) { stop(); history('play').click(); } history('speed').textContent = `${state.speed} CPS`; }
     history('slower').addEventListener('click', () => changeSpeed(-1)); history('faster').addEventListener('click', () => changeSpeed(1));
     [['ttl-draw-line','trendline'], ['ttl-draw-dashed-line','dashed_line'], ['ttl-draw-zone','trade_zone']].forEach(([id, type]) => byId(id).addEventListener('click', () => setTool(type)));
+    let chartPointer = null;
     chart.subscribeClick(param => {
+        if (chartPointer?.moved) { chartPointer = null; return; }
+        chartPointer = null;
         if (!state || !param.point || typeof param.time !== 'number') return;
         const price = series.coordinateToPrice(param.point.y); if (price === null) return;
         if (activeTool) {
@@ -215,6 +218,7 @@
     }
     let draggedPoint = null;
     wrapper.addEventListener('pointerdown', event => {
+        if (event.button === 0) chartPointer = {id:event.pointerId, x:event.clientX, y:event.clientY, moved:false};
         if (event.button !== 0 || selected === null || activeTool || !state?.shapes[selected]) return;
         const rect = chartElement.getBoundingClientRect(), point = {x:event.clientX-rect.left, y:event.clientY-rect.top};
         const shape = state.shapes[selected];
@@ -226,11 +230,31 @@
         }
     }, true);
     wrapper.addEventListener('pointermove', event => {
+        if (chartPointer && chartPointer.id === event.pointerId && Math.hypot(event.clientX - chartPointer.x, event.clientY - chartPointer.y) >= 6) chartPointer.moved = true;
         if (!draggedPoint || selected === null) return;
         const rect = chartElement.getBoundingClientRect(), time = chart.timeScale().coordinateToTime(event.clientX-rect.left), price = series.coordinateToPrice(event.clientY-rect.top);
         if (typeof time === 'number' && price !== null) { state.shapes[selected][draggedPoint] = {time, price}; draw(); }
         event.preventDefault(); event.stopPropagation();
     }, true);
+    const crosshairX = byId('ttl-crosshair-x'), crosshairY = byId('ttl-crosshair-y');
+    wrapper.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch') return;
+        const rect = wrapper.getBoundingClientRect();
+        const x = event.clientX - rect.left, y = event.clientY - rect.top;
+        const visible = x >= 0 && x < chart.timeScale().width() && y >= 0 && y < chartElement.clientHeight - chart.timeScale().height();
+        crosshairY.hidden = !visible;
+        crosshairX.hidden = true;
+        if (!visible) return;
+        crosshairY.style.top = `${y}px`;
+        const time = chart.timeScale().coordinateToTime(x);
+        const index = snapshot?.candles.findIndex(candle => candle.time === time) ?? -1;
+        const candleX = index >= 0 && index <= state.position ? chart.timeScale().timeToCoordinate(time) : null;
+        if (Number.isFinite(candleX) && Math.abs(candleX - x) <= chart.timeScale().options().barSpacing / 2) {
+            crosshairX.hidden = false;
+            crosshairX.style.left = `${candleX}px`;
+        }
+    });
+    wrapper.addEventListener('pointerleave', () => { crosshairX.hidden = true; crosshairY.hidden = true; });
     function finishDrag() { if (draggedPoint) { draggedPoint = null; chart.applyOptions({handleScroll:true}); } }
     wrapper.addEventListener('pointerup', finishDrag, true); wrapper.addEventListener('pointercancel', finishDrag, true);
     wrapper.addEventListener('contextmenu', event => {
