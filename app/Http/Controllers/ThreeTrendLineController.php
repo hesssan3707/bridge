@@ -183,6 +183,14 @@ class ThreeTrendLineController extends Controller
         return response()->json(app(\App\Services\ThreeTrendLines\SimulatedOrderStore::class)->snapshot($request->user()->id));
     }
 
+    public function resumeWrongSideOrder(Request $request, int $order): JsonResponse
+    {
+        $this->assertAllowedUser();
+        $validated = $request->validate(['time' => ['required', 'integer', 'min:1']]);
+        app(\App\Services\ThreeTrendLines\SimulatedOrderStore::class)->resumeWrongSide($request->user()->id, $order, $validated['time']);
+        return response()->json(app(\App\Services\ThreeTrendLines\SimulatedOrderStore::class)->snapshot($request->user()->id));
+    }
+
     public function synchronizeSimulatedOrders(Request $request): JsonResponse
     {
         $this->assertAllowedUser();

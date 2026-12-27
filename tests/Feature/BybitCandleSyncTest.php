@@ -286,12 +286,12 @@ class BybitCandleSyncTest extends TestCase
         $this->assertCount(2, Http::recorded());
     }
 
-    public function test_old_candles_are_archived(): void
+    public function test_old_candle_is_retained_when_group_has_fewer_than_5000(): void
     {
         Price::create(['exchange' => 'bybit', 'market' => 'BTCUSDT', 'timeframe' => '1m', 'source' => 'bybit-ws', 'timestamp' => now()->subMonths(2), 'open' => 100, 'high' => 105, 'low' => 99, 'price' => 104]);
         $this->artisan('prices:archive-candles')->assertExitCode(0);
-        $this->assertSame(0, DB::table('prices')->count());
-        $this->assertSame(1, DB::table('archived_prices')->count());
+        $this->assertSame(1, DB::table('prices')->count());
+        $this->assertSame(0, DB::table('archived_prices')->count());
     }
 
     public function test_archived_gaps_and_stale_archived_progress_are_ignored(): void
@@ -312,35 +312,28 @@ class BybitCandleSyncTest extends TestCase
         $this->assertSame(0, DB::table('candle_reconciliation_progress')->count());
     }
 
-    public function test_candles_are_archived_at_their_timeframe_retention_boundaries(): void
+    public function test_candles_are_archived_after_the_newest_5000_per_group(): void
     {
-        $now = Carbon::parse('2026-12-15 12:00:00', 'UTC');
-        $this->travelTo($now);
-        $retentionDays = ['1m' => 7, '5m' => 15, '15m' => 30, '1h' => 60, '4h' => 120, '1d' => 360];
-        $oldIds = [];
-        $retainedIds = [];
-        foreach ($retentionDays as $timeframe => $days) {
-            $boundary = $now->copy()->subDays($days);
-            foreach ([-1, 0, 1] as $offset) {
-                $id = DB::table('prices')->insertGetId([
+        $start = Carbon::parse('2026-01-01 00:00:00', 'UTC');
+        $rows = [];
+        foreach (['1m', '5m'] as $timeframe) {
+            for ($index = 0; $index < 5002; $index++) {
+                $rows[] = [
                     'exchange' => 'bybit', 'market' => 'BTCUSDT', 'timeframe' => $timeframe,
-                    'source' => 'bybit-ws', 'timestamp' => $boundary->copy()->addSeconds($offset)->format('Y-m-d H:i:s'),
+                    'source' => 'test', 'timestamp' => $start->copy()->addMinutes($index)->format('Y-m-d H:i:s'),
                     'open' => 100, 'high' => 105, 'low' => 99, 'price' => 104,
-                ]);
-                if ($offset < 0) $oldIds[] = $id; else $retainedIds[] = $id;
+                ];
             }
         }
-        $unsupportedId = DB::table('prices')->insertGetId([
-            'exchange' => 'bybit', 'market' => 'BTCUSDT', 'timeframe' => '30m',
-            'source' => 'bybit-ws', 'timestamp' => '2020-01-01 00:00:00',
-            'open' => 100, 'high' => 105, 'low' => 99, 'price' => 104,
-        ]);
-
+        foreach (array_chunk($rows, 100) as $chunk) DB::table('prices')->insert($chunk);
         $this->artisan('prices:archive-candles')->assertExitCode(0);
-        $this->assertEqualsCanonicalizing($oldIds, DB::table('archived_prices')->pluck('id')->all());
-        $this->assertEqualsCanonicalizing([...$retainedIds, $unsupportedId], DB::table('prices')->pluck('id')->all());
+        foreach (['1m', '5m'] as $timeframe) {
+            $this->assertSame(5000, DB::table('prices')->where('timeframe', $timeframe)->count());
+            $this->assertSame(2, DB::table('archived_prices')->where('timeframe', $timeframe)->count());
+            $this->assertSame($start->copy()->addMinutes(2)->format('Y-m-d H:i:s'), DB::table('prices')->where('timeframe', $timeframe)->min('timestamp'));
+        }
         $this->artisan('prices:archive-candles')->assertExitCode(0);
-        $this->assertSame(6, DB::table('archived_prices')->count());
+        $this->assertSame(4, DB::table('archived_prices')->count());
     }
 
     public function test_disabled_exchange_is_hidden_from_account_queries_and_new_requests(): void

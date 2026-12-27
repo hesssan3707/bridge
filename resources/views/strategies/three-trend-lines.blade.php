@@ -688,13 +688,14 @@
             document.getElementById('ttl-order-gap-cancel').onclick=() => dialog.close();
             dialog.showModal(); return;
         }
-        document.getElementById('ttl-order-gap-message').textContent=`کندل ${new Date(gap.time * 1000).toLocaleString('fa-IR')} در دسترس نیست و سفارش متوقف شده است. ادامه سفارش ممکن است رویدادهای آن کندل را ثبت نکند. سفارش ادامه یابد یا حذف شود؟`;
+        const wrongSide = !gap && order.state.wrong_side;
+        document.getElementById('ttl-order-gap-message').textContent=wrongSide ? 'قیمت از سمت نامناسب به نقطه ورود رسیده و سفارش متوقف شده است. سفارش ادامه یابد یا حذف شود؟' : `کندل ${new Date(gap.time * 1000).toLocaleString('fa-IR')} در دسترس نیست و سفارش متوقف شده است. ادامه سفارش ممکن است رویدادهای آن کندل را ثبت نکند. سفارش ادامه یابد یا حذف شود؟`;
         const proceed=document.getElementById('ttl-order-gap-continue'), remove=document.getElementById('ttl-order-gap-delete');
         proceed.disabled=false; remove.disabled=false;
         proceed.onclick=async () => {
             proceed.disabled=true; remove.disabled=true;
             try {
-                const response=await fetch(@json(url('/chart/simulated-orders')) + `/${order.id}/ignore-candle-gap`, {method:'POST', headers:orderHeaders, body:JSON.stringify({time:gap.time})});
+                const response=await fetch(@json(url('/chart/simulated-orders')) + `/${order.id}/${wrongSide ? 'resume-wrong-side' : 'ignore-candle-gap'}`, {method:'POST', headers:orderHeaders, body:JSON.stringify({time:wrongSide ? wrongSide.time : gap.time})});
                 if (!response.ok) throw new Error('ادامه سفارش ناموفق بود.');
                 const data=await response.json(); setIndependentOrders(data.orders); drawShapes(); dialog.close(); simulatedSyncAt=0; await synchronizeSimulatedOrders();
             } catch (error) { status.textContent=error.message; proceed.disabled=false; remove.disabled=false; }
@@ -712,16 +713,16 @@
             const entryY = series.priceToCoordinate(Number(entry.price)), stopY = series.priceToCoordinate(Number(state.stop_loss)), targetY = series.priceToCoordinate(Number(state.take_profit));
             if (![leftX, rightX, entryY, stopY, targetY].every(Number.isFinite)) return;
             const top = Math.min(stopY, targetY), bottom = Math.max(stopY, targetY), left = Math.min(leftX, rightX);
-            const disabled = Boolean(state.candle_gap || state.candle_outage) || (entry.status === 'pending' && entry.score_disabled && Number(state.score) <= 0);
+            const disabled = Boolean(state.candle_gap || state.candle_outage || state.wrong_side) || (entry.status === 'pending' && entry.score_disabled && Number(state.score) <= 0);
             const box = document.createElement('div'); box.className = 'ttl-independent-order' + (selectedIndependentOrder === id ? ' selected' : ''); box.dataset.orderId=id;
             box.style.cssText = `left:${left}px;top:${top}px;width:${Math.max(2, Math.abs(rightX-leftX))}px;height:${Math.max(2, bottom-top)}px`;
             if (selectedShapeId !== null) box.style.pointerEvents='none';
             const area = (first, second, color) => { const node=document.createElement('div'); node.className='ttl-independent-area'; node.style.cssText=`top:${Math.min(first,second)-top}px;height:${Math.abs(first-second)}px;background:${color}`; box.appendChild(node); };
             area(entryY, targetY, disabled ? 'rgba(148,163,184,.25)' : 'rgba(34,197,94,.3)'); area(entryY, stopY, disabled ? 'rgba(100,116,139,.3)' : 'rgba(239,68,68,.3)');
-            if (disabled) { const icon=document.createElement('span'); icon.className='ttl-independent-disabled'; icon.textContent='⊘'; icon.title=state.candle_outage ? 'غیرفعال به دلیل قطع دریافت کندل' : state.candle_gap ? 'غیرفعال به دلیل کندل گم‌شده' : 'غیرفعال به دلیل امتیاز صفر'; icon.setAttribute('aria-label',icon.title); box.appendChild(icon); }
+            if (disabled) { const icon=document.createElement('span'); icon.className='ttl-independent-disabled'; icon.textContent='⊘'; icon.title=state.candle_outage ? 'غیرفعال به دلیل قطع دریافت کندل' : state.candle_gap ? 'غیرفعال به دلیل کندل گم‌شده' : state.wrong_side ? 'غیرفعال به دلیل ورود از سمت نامناسب' : 'غیرفعال به دلیل امتیاز صفر'; icon.setAttribute('aria-label',icon.title); box.appendChild(icon); }
             const line=document.createElement('div'); line.className='ttl-independent-entry'; line.style.top=`${entryY-top}px`; box.appendChild(line);
             const label=document.createElement('span'); label.className='ttl-independent-label'; label.textContent=`${order.side.toUpperCase()} · R/R ${(Math.abs(Number(state.take_profit)-Number(entry.price))/Math.abs(Number(entry.price)-Number(state.stop_loss))).toFixed(2)} · ${Number(entry.quantity).toFixed(2)}`; box.appendChild(label);
-            const badge=document.createElement('button'); badge.type='button'; badge.className='ttl-independent-control ttl-independent-score' + (state.candle_gap || state.candle_outage ? ' has-gap' : ''); badge.style.top=`${entryY-top}px`; badge.textContent=state.candle_gap || state.candle_outage ? '!' : (independentScoreRequests.has(id) ? '⌛' : (independentScores.has(id) ? String(independentScores.get(id).score) : '–'));
+            const badge=document.createElement('button'); badge.type='button'; badge.className='ttl-independent-control ttl-independent-score' + (state.candle_gap || state.candle_outage || state.wrong_side ? ' has-gap' : ''); badge.style.top=`${entryY-top}px`; badge.textContent=state.candle_gap || state.candle_outage || state.wrong_side ? '!' : (independentScoreRequests.has(id) ? '⌛' : (independentScores.has(id) ? String(independentScores.get(id).score) : '–'));
             const badgeSize=Math.max(16,Math.min(32,Math.min(Math.abs(rightX-leftX),bottom-top)*0.4)); badge.style.width=badge.style.height=`${badgeSize}px`; badge.style.fontSize=`${Math.max(8,badgeSize*0.44)}px`;
             badge.title='جزئیات امتیاز سفارش'; badge.setAttribute('aria-label', badge.title);
             if (selectedShapeId !== null) badge.style.pointerEvents='none';
@@ -729,7 +730,7 @@
             badge.addEventListener('click', async event => {
                 event.stopPropagation();
                 if (selectedIndependentOrder !== null && selectedIndependentOrder !== id) { await finishSelectedOrder(); drawShapes(); return; }
-                if (state.candle_gap || state.candle_outage) showOrderGap(order); else showIndependentScore(order);
+                if (state.candle_gap || state.candle_outage || state.wrong_side) showOrderGap(order); else showIndependentScore(order);
             }); box.appendChild(badge);
             box.addEventListener('click', event => { event.stopPropagation(); if (selectedIndependentOrder === id) renderIndependentOrders(); });
             box.addEventListener('pointerdown', event => {

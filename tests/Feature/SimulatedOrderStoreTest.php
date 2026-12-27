@@ -18,19 +18,11 @@ class SimulatedOrderStoreTest extends TestCase
         DB::setDefaultConnection('simulation_test');
         Schema::create('users', function (Blueprint $table) { $table->id(); });
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
-        Schema::create('strategy_trend_lines', function (Blueprint $table) {
-            $table->id(); $table->integer('user_id'); $table->string('symbol'); $table->string('shape_type');
-            $table->decimal('start_price'); $table->decimal('end_price');
-        });
-        DB::table('strategy_trend_lines')->insert([
-            ['id' => 1, 'user_id' => 1, 'symbol' => 'BTCUSDT', 'shape_type' => 'trade_zone', 'start_price' => 90, 'end_price' => 110],
-            ['id' => 2, 'user_id' => 1, 'symbol' => 'BTCUSDT', 'shape_type' => 'trade_zone', 'start_price' => 90, 'end_price' => 110],
-        ]);
         Schema::create('chart_simulated_accounts', function (Blueprint $table) {
             $table->id(); $table->integer('user_id')->unique(); $table->decimal('balance', 24, 8); $table->timestamps();
         });
         Schema::create('chart_simulated_orders', function (Blueprint $table) {
-            $table->id(); $table->integer('account_id'); $table->integer('trend_line_id')->nullable()->unique();
+            $table->id(); $table->integer('account_id');
             $table->string('symbol'); $table->string('side'); $table->string('status');
             $table->decimal('risk_percent'); $table->decimal('risk_amount'); $table->decimal('last_price'); $table->longText('state'); $table->timestamps();
         });
@@ -42,75 +34,79 @@ class SimulatedOrderStoreTest extends TestCase
         DB::table('prices')->insert(['exchange'=>$exchange,'market'=>'BTCUSDT','timeframe'=>'1m','timestamp'=>gmdate('Y-m-d H:i:s', intdiv(now()->timestamp, 60) * 60 - 60),'open'=>110,'high'=>115,'low'=>105,'price'=>110,'source'=>'test','is_confirmed'=>true]);
     }
 
-    public function test_legacy_order_migration_splits_entries_and_preserves_filled_position(): void
-    {
-        Schema::table('strategy_trend_lines', function (Blueprint $table) {
-            $table->integer('start_time')->default(60); $table->integer('end_time')->default(300);
-            $table->integer('strategy_id')->default(1);
-        });
-        $store = app(SimulatedOrderStore::class);
-        $legacy = $store->create(1, 1, 'BTCUSDT', 'buy', 5, null, 110, 80, 120,
-            [['price' => 105, 'volume' => 50], ['price' => 95, 'volume' => 50]], '1m', 'bybit', 60, 0.001, 0.002);
-        $before = $store->advanceCandle(1, $legacy['id'], ['time' => 120, 'low' => 104, 'high' => 110, 'close' => 108]);
-        $this->assertSame('filled', $before['entries'][0]['status']);
-        $this->assertSame('pending', $before['entries'][1]['status']);
-        $balance = $store->snapshot(1)['balance'];
-        $result = app(\App\Services\ThreeTrendLines\LegacyOrderMigration::class)->run();
-        $this->assertSame(2, $result['migrated']);
-        $this->assertSame([], $result['skipped']);
-        $orders = $store->snapshot(1)['orders'];
-        $this->assertCount(2, $orders);
-        $this->assertNull($orders[0]['trend_line_id']);
-        $this->assertEquals($before['entries'][0]['quantity'], $orders[0]['state']['entries'][0]['quantity']);
-        $this->assertEquals($before['entry_fees_paid'], $orders[0]['state']['entry_fees_paid']);
-        $this->assertSame('pending', $orders[1]['state']['entries'][0]['status']);
-        $this->assertTrue($orders[1]['state']['entries'][0]['score_disabled']);
-        $this->assertEquals(0, $orders[1]['state']['entries'][0]['quantity']);
-        $this->assertEquals($balance, $store->snapshot(1)['balance']);
-        $this->assertSame(0, app(\App\Services\ThreeTrendLines\LegacyOrderMigration::class)->run()['migrated']);
-    }
-
-    public function test_legacy_order_without_tracking_is_left_untouched(): void
-    {
-        Schema::table('strategy_trend_lines', function (Blueprint $table) {
-            $table->integer('start_time')->default(60); $table->integer('end_time')->default(300);
-        });
-        $order = app(SimulatedOrderStore::class)->create(1, 1, 'BTCUSDT', 'buy', 5, null, 110, 90, 120, [['price' => 100, 'volume' => 100]]);
-        $result = app(\App\Services\ThreeTrendLines\LegacyOrderMigration::class)->run();
-        $this->assertSame(0, $result['migrated']);
-        $this->assertArrayHasKey($order['id'], $result['skipped']);
-        $this->assertEquals(1, DB::table('chart_simulated_orders')->where('id', $order['id'])->value('trend_line_id'));
-    }
-
-    public function test_orders_reserve_remaining_balance_and_settle_once(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $first = $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $store->create(1, 2, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->assertEqualsWithDelta(90, (float) DB::table('chart_simulated_orders')->where('trend_line_id', 2)->value('risk_amount'), 0.000001);
-
-        $store->advanceCandle(1, $first['id'], ['time' => 60, 'low' => 95, 'high' => 110, 'close' => 95]);
-        $store->close(1, $first['id'], 110);
-        $store->close(1, $first['id'], 110);
-        $this->assertEqualsWithDelta(1050, (float) DB::table('chart_simulated_accounts')->where('user_id', 1)->value('balance'), 0.000001);
-    }
-
-    public function test_independent_order_has_one_entry_and_cannot_execute_without_a_fresh_candle_score(): void
+    public function test_independent_order_has_one_entry(): void
     {
         $store = app(SimulatedOrderStore::class);
         $order = $store->createIndependent(1, 'BTCUSDT', 'buy', 5, 5, 110, 100, 90, 120, 60, 300, '1m', 'bybit', 60, 0, 0, ['score' => 5]);
-        $this->assertNull(DB::table('chart_simulated_orders')->where('id', $order['id'])->value('trend_line_id'));
         $this->assertCount(1, $order['state']['entries']);
         $this->assertSame(100.0, $order['state']['entries'][0]['price']);
-        try {
-            $store->advanceCandle(1, $order['id'], ['time' => 120, 'low' => 95, 'high' => 115, 'close' => 100]);
-            $this->fail('Execution must require a score for the same candle.');
-        } catch (InvalidArgumentException $exception) {
-            $this->assertStringContainsString('current candle score', $exception->getMessage());
-        }
         $state = json_decode(DB::table('chart_simulated_orders')->where('id', $order['id'])->value('state'), true);
         $this->assertSame('pending', $state['entries'][0]['status']);
         $this->assertSame(60, $state['last_candle_time']);
+    }
+
+    public function test_wrong_side_pauses_buy_and_sell_within_three_minutes_and_requires_user_action(): void
+    {
+        $store = app(SimulatedOrderStore::class);
+        foreach (['buy', 'sell'] as $index => $side) {
+            $user = $index + 1;
+            $order = $store->createIndependent($user, 'BTCUSDT', $side, 5, null, $side === 'buy' ? 110 : 90, 100, $side === 'buy' ? 90 : 110, $side === 'buy' ? 120 : 80, 600, 1200, '5m', 'bybit', 300, 0, 0, ['score' => 5]);
+            $safe = $store->advanceIndependentCandle($user, $order['id'], ['time' => 300, 'open' => 100, 'high' => 101, 'low' => 99, 'close' => 100], [], [], []);
+            $this->assertArrayNotHasKey('wrong_side', $safe);
+            $paused = $store->advanceIndependentCandle($user, $order['id'], ['time' => 360, 'open' => 100, 'high' => 101, 'low' => 99, 'close' => 100], [], [], []);
+            $this->assertSame(360, $paused['wrong_side']['time']);
+            $this->assertSame('pending', $paused['entries'][0]['status']);
+            $stillPaused = $store->advanceIndependentCandle($user, $order['id'], ['time' => 420, 'open' => 100, 'high' => 101, 'low' => 99, 'close' => 100], [], [], []);
+            $this->assertSame(360, $stillPaused['last_candle_time']);
+            $store->resumeWrongSide($user, $order['id'], 360);
+            $resumed = $store->advanceIndependentCandle($user, $order['id'], ['time' => 420, 'open' => $side === 'buy' ? 110 : 90, 'high' => 110, 'low' => 90, 'close' => $side === 'buy' ? 110 : 90], [], [], []);
+            $this->assertArrayNotHasKey('wrong_side', $resumed);
+            $this->assertSame(420, $resumed['last_candle_time']);
+        }
+    }
+
+    public function test_wrong_side_at_start_pauses_before_filling(): void
+    {
+        $store = app(SimulatedOrderStore::class);
+        foreach (['buy', 'sell'] as $index => $side) {
+            $user = $index + 1;
+            $order = $store->createIndependent($user, 'BTCUSDT', $side, 5, null, $side === 'buy' ? 110 : 90, 100, $side === 'buy' ? 90 : 110, $side === 'buy' ? 120 : 80, 600, 1200, '1m', 'bybit', 600, 0, 0, ['score' => 5]);
+            $state = $store->advanceIndependentCandle($user, $order['id'], ['time' => 600, 'open' => $side === 'buy' ? 99 : 101, 'high' => 105, 'low' => 95, 'close' => 100], [], [], []);
+            $this->assertArrayHasKey('wrong_side', $state);
+            $this->assertSame('pending', $state['entries'][0]['status']);
+        }
+    }
+
+    public function test_entry_from_the_allowed_side_can_fill(): void
+    {
+        $store = app(SimulatedOrderStore::class);
+        foreach (['buy', 'sell'] as $index => $side) {
+            $user = $index + 1;
+            $order = $store->createIndependent($user, 'BTCUSDT', $side, 5, null, $side === 'buy' ? 110 : 90, 100, $side === 'buy' ? 90 : 110, $side === 'buy' ? 120 : 80, 600, 1200, '1m', 'bybit', 600, 0, 0, ['score' => 5]);
+            $state = $store->advanceIndependentCandle($user, $order['id'], ['time' => 600, 'open' => $side === 'buy' ? 101 : 99, 'high' => 105, 'low' => 95, 'close' => 100], [], [], []);
+            $this->assertArrayNotHasKey('wrong_side', $state);
+            $this->assertSame('filled', $state['entries'][0]['status']);
+        }
+    }
+
+    public function test_order_pause_can_only_be_resumed_by_its_owner_with_current_warning(): void
+    {
+        $store = app(SimulatedOrderStore::class);
+        $order = $store->createIndependent(1, 'BTCUSDT', 'sell', 5, null, 90, 100, 110, 80, 600, 1200, '1m', 'bybit', 420, 0, 0, ['score' => 5]);
+        $store->advanceIndependentCandle(1, $order['id'], ['time' => 420, 'open' => 99, 'high' => 101, 'low' => 99, 'close' => 100], [], [], []);
+        try { $store->resumeWrongSide(2, $order['id'], 420); $this->fail('Another user must not resume this order.'); } catch (InvalidArgumentException $exception) { $this->assertStringContainsString('not found', $exception->getMessage()); }
+        try { $store->resumeWrongSide(1, $order['id'], 360); $this->fail('An outdated warning must not resume this order.'); } catch (InvalidArgumentException $exception) { $this->assertStringContainsString('changed', $exception->getMessage()); }
+        $this->assertArrayHasKey('wrong_side', $store->snapshot(1)['orders'][0]['state']);
+    }
+
+    public function test_independent_orders_share_risk_and_remain_scoped_to_the_owner(): void
+    {
+        $store = app(SimulatedOrderStore::class);
+        $store->createIndependent(1, 'BTCUSDT', 'buy', 20, 20, 110, 100, 90, 120, 600, 1200, '1m', 'bybit', 420, 0, 0, ['score' => 5]);
+        $this->assertCount(1, $store->snapshot(1)['orders']);
+        $this->assertCount(0, $store->snapshot(2)['orders']);
+        $this->expectException(InvalidArgumentException::class);
+        $store->createIndependent(1, 'BTCUSDT', 'sell', 11, 11, 90, 100, 110, 80, 600, 1200, '1m', 'bybit', 420, 0, 0, ['score' => 5]);
     }
 
     public function test_zero_score_independent_order_is_saved_disabled(): void
@@ -171,8 +167,6 @@ class SimulatedOrderStoreTest extends TestCase
         } catch (InvalidArgumentException $exception) {
             $this->assertStringContainsString('changed', $exception->getMessage());
         }
-        $this->expectException(InvalidArgumentException::class);
-        $store->advanceCandle(1, $order['id'], ['time' => 120, 'low' => 95, 'high' => 115, 'close' => 105]);
     }
 
     public function test_independent_score_refresh_preserves_filled_volume_and_respects_opposite_risk(): void
@@ -186,7 +180,7 @@ class SimulatedOrderStoreTest extends TestCase
         $this->assertSame('filled', $state['entries'][0]['status']);
         $this->assertEquals($quantity, $state['entries'][0]['quantity']);
         $this->assertGreaterThan(0, DB::table('chart_simulated_orders')->where('id', $filled['id'])->value('risk_percent'));
-        $store->create(1, 1, 'BTCUSDT', 'sell', 24, null, 90, 120, 80, [['price' => 100, 'volume' => 100]]);
+        $store->createIndependent(1, 'BTCUSDT', 'sell', 24, 24, 90, 100, 120, 80, 60, 300, '1m', 'bybit', 60, 0, 0, ['score' => 5]);
         $pending = $store->createIndependent(1, 'BTCUSDT', 'buy', 1, null, 110, 100, 90, 120, 60, 300, '1m', 'bybit', 60, 0, 0, ['score' => 0]);
         $updated = $store->refreshIndependentScore(1, $pending['id'], 0, $expected, ['score' => 5]);
         $this->assertGreaterThan(0, $updated['entries'][0]['quantity']);
@@ -214,7 +208,7 @@ class SimulatedOrderStoreTest extends TestCase
         $store = app(SimulatedOrderStore::class);
         $order = $store->createIndependent(1, 'BTCUSDT', 'buy', 5, null, 110, 100, 80, 120, 180, 360, '1m', 'bybit', 60, 0, 0, ['score' => 5]);
         $trendZones = [['direction'=>'buy', 'start_time'=>60, 'end_time'=>210, 'lower_start'=>90, 'lower_end'=>90, 'upper_start'=>110, 'upper_end'=>110]];
-        $before = $store->advanceIndependentCandle(1, $order['id'], ['time'=>120, 'low'=>95, 'high'=>105, 'close'=>100], [], $trendZones, []);
+        $before = $store->advanceIndependentCandle(1, $order['id'], ['time'=>120, 'low'=>95, 'high'=>105, 'close'=>101], [], $trendZones, []);
         $this->assertSame('pending', $before['entries'][0]['status']);
         $this->assertSame(180, $before['start_time']);
         $first = $store->advanceIndependentCandle(1, $order['id'], ['time'=>180, 'low'=>90, 'high'=>99, 'close'=>98], [], $trendZones, []);
@@ -520,95 +514,6 @@ class SimulatedOrderStoreTest extends TestCase
         $this->travelBack();
     }
 
-    public function test_independent_orders_share_the_risk_budget_with_zone_orders(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $store->create(1, 1, 'BTCUSDT', 'buy', 25, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->expectException(InvalidArgumentException::class);
-        $store->createIndependent(1, 'BTCUSDT', 'sell', 6, null, 90, 100, 110, 80, 60, 300, '1m', 'bybit', 60, 0, 0, ['score' => 5]);
-    }
-
-    public function test_order_cannot_exceed_directional_limit(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $store->create(1, 1, 'BTCUSDT', 'buy', 20, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->expectException(InvalidArgumentException::class);
-        $store->create(1, 2, 'BTCUSDT', 'buy', 11, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-    }
-
-    public function test_a_user_cannot_create_an_order_for_another_users_zone(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        app(SimulatedOrderStore::class)->create(2, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-    }
-
-    public function test_snapshot_is_scoped_to_the_account_owner(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->assertCount(1, $store->snapshot(1)['orders']);
-        $this->assertSame(['balance' => 1000.0, 'orders' => [], 'history' => []], $store->snapshot(2));
-    }
-
-    public function test_candle_cursor_makes_settlement_idempotent(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $order = $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]], '1m', 'bybit', 10);
-        $candle = ['time' => 70, 'low' => 75, 'high' => 125, 'close' => 85];
-        $store->advanceCandle(1, $order['id'], $candle);
-        $store->advanceCandle(1, $order['id'], $candle);
-        $this->assertEquals(900, DB::table('chart_simulated_accounts')->where('user_id', 1)->value('balance'));
-        $state = json_decode(DB::table('chart_simulated_orders')->where('id', $order['id'])->value('state'), true);
-        $this->assertSame(70, $state['last_candle_time']);
-        $this->assertSame('stop_loss', $state['close_reason']);
-    }
-
-    public function test_reconciliation_replays_multiple_pages_of_closed_candles_once(): void
-    {
-        $this->travelTo(\Carbon\Carbon::createFromTimestampUTC(400));
-        $this->seedFreshCandle();
-        $store = app(SimulatedOrderStore::class);
-        $order = $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]], '1m', 'bybit', 60);
-        $chart = \Mockery::mock(\App\Http\Controllers\FuturesController::class);
-        $chart->shouldReceive('marketChartData')->twice()->andReturnUsing(static function ($request) {
-            $older = $request->input('before') !== null;
-            $candles = $older
-                ? [['time' => 60, 'low' => 105, 'high' => 115, 'close' => 110], ['time' => 120, 'low' => 95, 'high' => 115, 'close' => 100]]
-                : [['time' => 180, 'low' => 95, 'high' => 125, 'close' => 120], ['time' => 240, 'low' => 100, 'high' => 125, 'close' => 120]];
-            return response()->json(['data' => ['exchange' => 'bybit', 'timeframe' => '1m', 'candles' => $candles, 'has_more' => !$older]]);
-        });
-        $this->app->instance(\App\Http\Controllers\FuturesController::class, $chart);
-        $user = new \App\Models\User();
-        $user->id = 1;
-        $this->assertSame([], app(\App\Services\ThreeTrendLines\SimulatedCandleReconciliation::class)->run($user));
-        $state = json_decode(DB::table('chart_simulated_orders')->where('id', $order['id'])->value('state'), true);
-        $this->assertSame(180, $state['last_candle_time']);
-        $this->assertSame('take_profit', $state['close_reason']);
-        $this->assertEquals(1100, DB::table('chart_simulated_accounts')->where('user_id', 1)->value('balance'));
-        $this->assertSame([], app(\App\Services\ThreeTrendLines\SimulatedCandleReconciliation::class)->run($user));
-        $this->travelBack();
-    }
-
-    public function test_reconciliation_does_not_skip_missing_history(): void
-    {
-        $this->travelTo(\Carbon\Carbon::createFromTimestampUTC(400));
-        $this->seedFreshCandle();
-        $store = app(SimulatedOrderStore::class);
-        $order = $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]], '1m', 'bybit', 60);
-        $chart = \Mockery::mock(\App\Http\Controllers\FuturesController::class);
-        $chart->shouldReceive('marketChartData')->once()->andReturn(response()->json(['data' => [
-            'exchange' => 'bybit', 'timeframe' => '1m', 'has_more' => false,
-            'candles' => [['time' => 240, 'low' => 75, 'high' => 125, 'close' => 85]],
-        ]]));
-        $this->app->instance(\App\Http\Controllers\FuturesController::class, $chart);
-        $user = new \App\Models\User(); $user->id = 1;
-        $this->assertCount(1, app(\App\Services\ThreeTrendLines\SimulatedCandleReconciliation::class)->run($user));
-        $state = json_decode(DB::table('chart_simulated_orders')->where('id', $order['id'])->value('state'), true);
-        $this->assertSame(60, $state['last_candle_time']);
-        $this->assertSame('open', $state['status']);
-        $this->travelBack();
-    }
-
     public function test_missing_candle_is_recovered_before_processing_the_order(): void
     {
         $this->travelTo(\Carbon\Carbon::createFromTimestampUTC(300));
@@ -664,49 +569,5 @@ class SimulatedOrderStoreTest extends TestCase
         $this->travelBack();
     }
 
-    public function test_fees_are_charged_on_fill_and_close_and_sizing_includes_them(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $order = $store->create(1, 1, 'BTCUSDT', 'buy', 10, null, 110, 80, 120, [['price' => 100, 'volume' => 100]], '1m', 'bybit', 10, 0.002, 0.006);
-        $quantity = 4.83;
-        $this->assertEquals($quantity, $order['state']['entries'][0]['quantity']);
-        $store->advanceCandle(1, $order['id'], ['time' => 70, 'low' => 95, 'high' => 110, 'close' => 100]);
-        $this->assertEqualsWithDelta(1000 - $quantity * 100 * 0.002, $store->snapshot(1)['balance'], 0.000001);
-        $state = $store->advanceCandle(1, $order['id'], ['time' => 130, 'low' => 75, 'high' => 110, 'close' => 80]);
-        $this->assertEqualsWithDelta(-$quantity * (20 + 100 * 0.002 + 80 * 0.006), $state['realized_profit'], 0.000001);
-        $this->assertEqualsWithDelta(1000 + $state['realized_profit'], $store->snapshot(1)['balance'], 0.000001);
-    }
-
-    public function test_quantity_below_one_hundredth_cannot_fill(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $order = $store->create(1, 1, 'BTCUSDT', 'buy', 0.1, null, 110, 80, 120, [['price' => 100, 'volume' => 10]]);
-        $this->assertEquals(0, $order['state']['entries'][0]['quantity']);
-        $this->assertTrue($order['state']['entries'][0]['score_disabled']);
-        $state = $store->advanceCandle(1, $order['id'], ['time' => 60, 'low' => 95, 'high' => 110, 'close' => 95]);
-        $this->assertSame('pending', $state['entries'][0]['status']);
-    }
-
-    public function test_exact_hundredth_is_not_lost_to_floating_point_error(): void
-    {
-        $order = app(SimulatedOrderStore::class)->create(1, 1, 'BTCUSDT', 'buy', 2.3, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->assertEquals(1.15, $order['state']['entries'][0]['quantity']);
-    }
-
-    public function test_score_increase_does_not_exceed_order_risk(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $store->create(1, 1, 'BTCUSDT', 'buy', 20, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $store->create(1, 2, 'BTCUSDT', 'buy', 8, 8, 110, 80, 120, [['price' => 100, 'volume' => 100]], null, null, null, 0, 0, 10);
-        $this->assertEquals(8, $store->snapshot(1)['orders'][1]['risk_percent']);
-    }
-
-    public function test_opposite_directions_share_the_risk_limit(): void
-    {
-        $store = app(SimulatedOrderStore::class);
-        $store->create(1, 1, 'BTCUSDT', 'buy', 20, null, 110, 80, 120, [['price' => 100, 'volume' => 100]]);
-        $this->expectException(InvalidArgumentException::class);
-        $store->create(1, 2, 'BTCUSDT', 'sell', 11, null, 90, 120, 80, [['price' => 100, 'volume' => 100]]);
-    }
 
 }

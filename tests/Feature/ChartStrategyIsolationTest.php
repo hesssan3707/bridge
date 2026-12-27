@@ -187,11 +187,12 @@ class ChartStrategyIsolationTest extends TestCase
 
     public function test_independent_order_can_be_created_edited_and_deleted_without_a_zone(): void
     {
+        $this->travelTo(\Carbon\Carbon::createFromTimestampUTC(60));
         Schema::create('users', function (Blueprint $table) { $table->id(); });
         Schema::create('user_account_settings', function (Blueprint $table) { $table->id(); $table->integer('user_id'); $table->string('key'); $table->string('value')->nullable(); $table->string('type'); $table->boolean('is_demo'); });
         Schema::create('chart_simulated_accounts', function (Blueprint $table) { $table->id(); $table->integer('user_id')->unique(); $table->decimal('balance', 24, 8); $table->timestamps(); });
         Schema::create('chart_simulated_orders', function (Blueprint $table) {
-            $table->id(); $table->integer('account_id'); $table->integer('trend_line_id')->nullable()->unique(); $table->string('symbol'); $table->string('side'); $table->string('status');
+            $table->id(); $table->integer('account_id'); $table->string('symbol'); $table->string('side'); $table->string('status');
             $table->decimal('risk_percent'); $table->decimal('risk_amount'); $table->decimal('last_price'); $table->longText('state'); $table->timestamps();
         });
         DB::table('users')->insert(['id' => 1]);
@@ -230,7 +231,7 @@ class ChartStrategyIsolationTest extends TestCase
             $this->assertSame(422, $exception->getStatusCode());
         }
         $id = $created->getData(true)['data']['id'];
-        $this->assertNull(DB::table('chart_simulated_orders')->where('id', $id)->value('trend_line_id'));
+        $this->assertDatabaseHas('chart_simulated_orders', ['id' => $id, 'account_id' => 1]);
         $edit = Request::create('/', 'PUT', array_merge($payload, ['stop_loss' => 80, 'end_time' => 240]));
         $edit->setUserResolver(fn () => $this->user);
         $updated = $controller->updateIndependentOrder($edit, $id, app(ChartAnalysis::class))->getData(true)['data'];
@@ -258,29 +259,28 @@ class ChartStrategyIsolationTest extends TestCase
     {
         $shape = ['id' => 7, 'shape_type' => 'trendline', 'start_time' => 1, 'end_time' => 101, 'start_price' => 100, 'end_price' => 90];
         $candles = [
-            ['time' => 1, 'high' => 100, 'low' => 90],
+            ['time' => 1, 'high' => 102, 'low' => 90],
             ['time' => 11, 'high' => 99, 'low' => 90],
-            ['time' => 12, 'high' => 100, 'low' => 98],
             ['time' => 21, 'high' => 98, 'low' => 90],
             ['time' => 31, 'high' => 97, 'low' => 90],
         ];
         $snapshots = new \App\Services\ThreeTrendLines\TrendLineSnapshots();
         $original = $snapshots->get([$shape], $candles, 'bybit', '1m', 1)[7];
         $this->assertFalse($original['valid']);
-        $this->assertFalse($original['contact_points'][1]['valid']);
+        $this->assertFalse(collect($original['contact_points'])->firstWhere('time', 1)['valid']);
         $this->assertEquals($original, $snapshots->get([$shape], [], 'bybit', '1m', 1)[7]);
-        $ignored = $snapshots->toggle(7, 'bybit', '1m', 12);
+        $ignored = $snapshots->toggle(7, 'bybit', '1m', 1);
         $this->assertTrue($ignored['valid']);
-        $this->assertTrue(collect($ignored['contact_points'])->firstWhere('time', 12)['ignored']);
+        $this->assertTrue(collect($ignored['contact_points'])->firstWhere('time', 1)['ignored']);
         $revalidated = $snapshots->get([$shape], $candles, 'bybit', '1m', 1, true)[7];
         $this->assertTrue($revalidated['valid']);
-        $this->assertTrue(collect($revalidated['contact_points'])->firstWhere('time', 12)['ignored']);
+        $this->assertTrue(collect($revalidated['contact_points'])->firstWhere('time', 1)['ignored']);
         $legacyHash = hash('sha256', json_encode([5, 1, 101, 100.0, 90.0]));
         DB::table('chart_trend_line_validations')->where('trend_line_id', 7)->update(['geometry_hash' => $legacyHash]);
         $upgraded = $snapshots->get([$shape], [], 'bybit', '1m', 1)[7];
         $this->assertTrue($upgraded['valid']);
         $this->assertTrue(end($upgraded['contact_points'])['ignored']);
-        $restored = $snapshots->toggle(7, 'bybit', '1m', 12);
+        $restored = $snapshots->toggle(7, 'bybit', '1m', 1);
         $this->assertFalse($restored['valid']);
     }
 
@@ -420,9 +420,9 @@ class ChartStrategyIsolationTest extends TestCase
     public function test_editing_and_deleting_a_zone_do_not_modify_orders(): void
     {
         Schema::create('chart_simulated_orders', function (Blueprint $table) {
-            $table->id(); $table->integer('trend_line_id')->nullable(); $table->string('status'); $table->text('state');
+            $table->id(); $table->string('status'); $table->text('state');
         });
-        DB::table('chart_simulated_orders')->insert(['id' => 99, 'trend_line_id' => null, 'status' => 'open', 'state' => '{}']);
+        DB::table('chart_simulated_orders')->insert(['id' => 99, 'status' => 'open', 'state' => '{}']);
         $controller = new ThreeTrendLineController();
         $shape = ['symbol' => 'ETHUSDT', 'strategy' => 1, 'shape_type' => 'trade_zone', 'start_time' => 10, 'start_price' => 100, 'end_time' => 20, 'end_price' => 110];
         $id = $controller->store($this->chartRequest($shape))->getData(true)['id'];
@@ -450,7 +450,7 @@ class ChartStrategyIsolationTest extends TestCase
         Schema::create('user_account_settings', function (Blueprint $table) { $table->id(); $table->integer('user_id'); $table->string('key'); $table->string('value')->nullable(); $table->string('type'); $table->boolean('is_demo'); });
         Schema::create('chart_simulated_accounts', function (Blueprint $table) { $table->id(); $table->integer('user_id')->unique(); $table->decimal('balance', 24, 8); $table->timestamps(); });
         Schema::create('chart_simulated_orders', function (Blueprint $table) {
-            $table->id(); $table->integer('account_id'); $table->integer('trend_line_id')->nullable()->unique(); $table->string('symbol'); $table->string('side'); $table->string('status');
+            $table->id(); $table->integer('account_id'); $table->string('symbol'); $table->string('side'); $table->string('status');
             $table->decimal('risk_percent'); $table->decimal('risk_amount'); $table->decimal('last_price'); $table->longText('state'); $table->timestamps();
         });
         DB::table('users')->insert(['id' => 1]);

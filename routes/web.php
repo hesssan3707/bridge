@@ -163,6 +163,7 @@ Route::middleware(['auth', 'restrict.investor'])->group(function () {
         Route::delete('/independent-orders/{order}', [ThreeTrendLineController::class, 'deleteIndependentOrder'])->name('independent-orders.destroy');
         Route::post('/simulated-orders/synchronize', [ThreeTrendLineController::class, 'synchronizeSimulatedOrders'])->name('simulated-orders.synchronize');
         Route::post('/simulated-orders/{order}/ignore-candle-gap', [ThreeTrendLineController::class, 'ignoreSimulatedOrderGap'])->name('simulated-orders.ignore-candle-gap');
+        Route::post('/simulated-orders/{order}/resume-wrong-side', [ThreeTrendLineController::class, 'resumeWrongSideOrder'])->name('simulated-orders.resume-wrong-side');
         Route::post('/exchange', [\App\Http\Controllers\ChartExchangeController::class, 'update'])->name('exchange.update');
         Route::get('/lines', [ThreeTrendLineController::class, 'index'])->name('lines.index');
         Route::post('/lines', [ThreeTrendLineController::class, 'store'])->name('lines.store');

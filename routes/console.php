@@ -21,15 +21,6 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('chart:migrate-legacy-orders {--apply}', function () {
-    $count = DB::table('chart_simulated_orders')->whereNotNull('trend_line_id')->where('status', 'open')->count();
-    $this->info("Open legacy orders: {$count}");
-    if (!$this->option('apply')) return;
-    $result = app(\App\Services\ThreeTrendLines\LegacyOrderMigration::class)->run();
-    $this->info("Independent orders produced: {$result['migrated']}");
-    foreach ($result['skipped'] as $id => $reason) $this->warn("Order {$id}: {$reason}");
-})->purpose('Migrate reconstructable simulated zone orders into independent orders');
-
 Artisan::command('chart:reconcile-simulated-orders', function () {
     $users = \App\Models\User::query()->whereIn('id', DB::table('chart_simulated_accounts')->select('user_id'))->get();
     foreach ($users as $user) {

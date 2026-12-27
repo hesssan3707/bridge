@@ -18,6 +18,8 @@ class SimulatedCandleReconciliation
         $orders = DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('status', 'open')->orderBy('id')->get();
         foreach ($orders as $order) {
             $state = json_decode($order->state, true, 512, JSON_THROW_ON_ERROR);
+            if (empty($state['independent'])) { $warnings[] = "Order {$order->id}: unsupported order state."; continue; }
+            if (!empty($state['wrong_side'])) continue;
             $timeframe = $state['timeframe'] ?? null;
             $cursor = $state['last_candle_time'] ?? null;
             if (!$timeframe || $cursor === null || !preg_match('/^(\d+)([mhdw])$/i', $timeframe, $matches)) {
@@ -89,14 +91,10 @@ class SimulatedCandleReconciliation
                     $trendZones = $result['data']['strategies'][0]['trend_line_zones'] ?? [];
                 }
                 foreach ($all as $candle) {
-                    if (!empty($state['independent'])) {
-                        $time = (int) $candle['time'];
-                        $news = DB::table('economic_news')->whereBetween('event_at', [\Carbon\Carbon::createFromTimestampUTC($time - 1800), \Carbon\Carbon::createFromTimestampUTC($time + $seconds + 1800)])->get(['event', 'impact', 'event_at'])->map(static fn ($event) => (array) $event)->all();
-                        $state = app(SimulatedOrderStore::class)->advanceIndependentCandle($user->id, $order->id, $candle, $zones, $trendZones, $news, $data['fees'] ?? null);
-                    } else {
-                        $state = app(SimulatedOrderStore::class)->advanceCandle($user->id, $order->id, $candle);
-                    }
-                    if (($state['status'] ?? null) !== 'open') break;
+                    $time = (int) $candle['time'];
+                    $news = DB::table('economic_news')->whereBetween('event_at', [\Carbon\Carbon::createFromTimestampUTC($time - 1800), \Carbon\Carbon::createFromTimestampUTC($time + $seconds + 1800)])->get(['event', 'impact', 'event_at'])->map(static fn ($event) => (array) $event)->all();
+                    $state = app(SimulatedOrderStore::class)->advanceIndependentCandle($user->id, $order->id, $candle, $zones, $trendZones, $news, $data['fees'] ?? null);
+                    if (($state['status'] ?? null) !== 'open' || !empty($state['wrong_side'])) break;
                 }
             } catch (\Throwable $exception) {
                 report($exception);
@@ -117,9 +115,6 @@ class SimulatedCandleReconciliation
             if (!empty($state['independent']) && !empty($state['first_candle_pending'])) {
                 $created = \Carbon\Carbon::parse($order->created_at, config('app.timezone'))->timestamp;
                 $cursor = max($cursor, intdiv($created, 60) * 60);
-            } elseif (empty($state['independent']) && now()->timestamp < $cursor + $sourceSeconds) {
-                $created = \Carbon\Carbon::parse($order->created_at, config('app.timezone'))->timestamp;
-                $cursor = max($cursor, intdiv($created, 60) * 60) - 60;
             } else {
                 $cursor += $sourceSeconds - 60;
             }

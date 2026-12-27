@@ -43,7 +43,7 @@ class SimulatedOrderStore
                 if (!empty($state['independent']) && !isset($state['drawing_updated_at']) && $order->created_at) {
                     $state['drawing_updated_at'] = \Carbon\Carbon::parse($order->created_at)->valueOf();
                 }
-                return ['id' => $order->id, 'trend_line_id' => $order->trend_line_id, 'symbol' => $order->symbol,
+                return ['id' => $order->id, 'symbol' => $order->symbol,
                     'side' => $order->side, 'risk_percent' => (float) $order->risk_percent, 'state' => $state];
             })->all(),
         ];
@@ -71,7 +71,7 @@ class SimulatedOrderStore
             $effectiveRisk = round(app(ZoneScoreRisk::class)->effective($risk, (float) $score, 30 - $budget['total_risk_percent']), 4);
             $quantity = self::floorQuantity($sizing['quantity'] * $effectiveRisk / $risk);
             $state = [
-                'independent' => true, 'strategy' => $strategy, 'side' => $side, 'status' => 'open', 'start_time' => $startTime, 'initial_start_time' => $startTime, 'end_time' => $endTime, 'drawing_updated_at' => now()->valueOf(),
+                'independent' => true, 'strategy' => $strategy, 'side' => $side, 'status' => 'open', 'start_time' => $startTime, 'initial_start_time' => $startTime, 'entry_guard_start_time' => $startTime, 'end_time' => $endTime, 'drawing_updated_at' => now()->valueOf(),
                 'stop_loss' => $stopLoss, 'take_profit' => $takeProfit, 'timeframe' => $timeframe, 'exchange' => $exchange,
                 'last_candle_time' => $lastCandleTime, 'tracking_timeframe' => '1m', 'first_candle_pending' => true, 'score_candle_time' => null, 'maker_fee' => $makerFee, 'taker_fee' => $takerFee,
                 'entry_fees_paid' => 0, 'base_risk_percent' => $risk, 'score' => (float) $score, 'score_details' => $scoreDetails,
@@ -81,7 +81,7 @@ class SimulatedOrderStore
                 ]],
             ];
             $id = DB::table('chart_simulated_orders')->insertGetId([
-                'account_id' => $account->id, 'trend_line_id' => null, 'symbol' => $symbol, 'side' => $side,
+                'account_id' => $account->id, 'symbol' => $symbol, 'side' => $side,
                 'status' => 'open', 'risk_percent' => $effectiveRisk, 'risk_amount' => $budget['remaining_balance'] * $effectiveRisk / 100,
                 'last_price' => $price, 'state' => json_encode($state, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -113,6 +113,7 @@ class SimulatedOrderStore
             $effective = round(app(ZoneScoreRisk::class)->effective($risk, (float) $scoreDetails['score'], 30 - $otherRisk), 4);
             $quantity = self::floorQuantity($sizing['quantity'] * $effective / $risk);
             $state['start_time'] = $startTime;
+            $state['entry_guard_start_time'] = $startTime;
             $state['drawing_updated_at'] = now()->valueOf();
             $state['initial_start_time'] = $initialStart;
             $state['side'] = $side;
@@ -179,77 +180,9 @@ class SimulatedOrderStore
         });
     }
 
-    public function create(int $userId, int $zoneId, string $symbol, string $side, float $risk, ?float $defaultRisk, float $price, float $stopLoss, float $takeProfit, array $entries, ?string $timeframe = null, ?string $exchange = null, ?int $lastCandleTime = null, float $makerFee = 0, float $takerFee = 0, float $score = 5): array
-    {
-        if (!in_array($side, ['buy', 'sell'], true) || !is_finite($price) || $price <= 0 || !is_finite($risk) || $risk < 0.1) {
-            throw new InvalidArgumentException('Invalid simulated order.');
-        }
-
-        return DB::transaction(function () use ($userId, $zoneId, $symbol, $side, $risk, $defaultRisk, $price, $stopLoss, $takeProfit, $entries, $timeframe, $exchange, $lastCandleTime, $makerFee, $takerFee, $score) {
-            DB::table('users')->where('id', $userId)->lockForUpdate()->first();
-            $zone = DB::table('strategy_trend_lines')->where('id', $zoneId)->where('user_id', $userId)->where('symbol', $symbol)->where('shape_type', 'trade_zone')->lockForUpdate()->first();
-            if (!$zone) {
-                throw new InvalidArgumentException('Trade zone not found.');
-            }
-            $lower = min((float) $zone->start_price, (float) $zone->end_price);
-            $upper = max((float) $zone->start_price, (float) $zone->end_price);
-            DB::table('chart_simulated_accounts')->insertOrIgnore(['user_id' => $userId, 'balance' => 1000, 'created_at' => now(), 'updated_at' => now()]);
-            $account = DB::table('chart_simulated_accounts')->where('user_id', $userId)->lockForUpdate()->first();
-            if (DB::table('chart_simulated_orders')->where('trend_line_id', $zoneId)->exists()) {
-                throw new InvalidArgumentException('This zone already has an order.');
-            }
-            $previous = DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('status', 'open')->orderBy('id')->pluck('risk_percent')->all();
-            $budget = app(ZoneRiskBudget::class)->calculate((float) $account->balance, $previous, $defaultRisk);
-            if ($risk > $budget['max_next_risk_percent'] + 0.00000001) {
-                throw new InvalidArgumentException('Directional risk limit exceeded.');
-            }
-            $entries = app(ZoneEntryConfiguration::class)->validate($entries, $lower, $upper, $risk, $budget['max_next_risk_percent']);
-            $effectiveRisk = round(app(ZoneScoreRisk::class)->effective($risk, $score, 30 - $budget['total_risk_percent']), 4);
-            if ($effectiveRisk <= 0) throw new InvalidArgumentException('The zone score does not permit an order.');
-            $sizing = app(ZoneOrderSizing::class)->calculateAllocated($entries, $stopLoss, $takeProfit, $budget['remaining_balance'], $effectiveRisk, $makerFee, $takerFee);
-            if ($sizing['side'] !== $side) {
-                throw new InvalidArgumentException('Order direction does not match its stop loss.');
-            }
-            $state = ['side' => $side, 'status' => 'open', 'stop_loss' => $stopLoss, 'take_profit' => $takeProfit, 'timeframe' => $timeframe, 'exchange' => $exchange, 'last_candle_time' => $lastCandleTime, 'maker_fee' => $makerFee, 'taker_fee' => $takerFee, 'entry_fees_paid' => 0, 'base_risk_percent' => $risk, 'score' => $score, 'risk_balance' => $budget['remaining_balance'], 'entries' => array_map(static function ($entry) use ($risk, $effectiveRisk) {
-                $baseQuantity = $entry['quantity'] * $risk / $effectiveRisk;
-                $entry['quantity'] = self::floorQuantity($entry['quantity']);
-                return $entry + ['status' => 'pending', 'score_base_quantity' => $baseQuantity, 'score_disabled' => $entry['quantity'] <= 0];
-            }, $sizing['entries'])];
-            $id = DB::table('chart_simulated_orders')->insertGetId([
-                'account_id' => $account->id, 'trend_line_id' => $zoneId, 'symbol' => $symbol, 'side' => $side,
-                'status' => 'open', 'risk_percent' => $effectiveRisk, 'risk_amount' => $budget['remaining_balance'] * $effectiveRisk / 100,
-                'last_price' => $price, 'state' => json_encode($state, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            return ['id' => $id, 'state' => $state];
-        });
-    }
-
     public function close(int $userId, int $orderId, float $price): array
     {
         return $this->change($userId, $orderId, static fn ($engine, $state) => $engine->close($state, $price), $price);
-    }
-
-    public function advanceCandle(int $userId, int $orderId, array $candle): array
-    {
-        return DB::transaction(function () use ($userId, $orderId, $candle) {
-            DB::table('users')->where('id', $userId)->lockForUpdate()->first();
-            $account = DB::table('chart_simulated_accounts')->where('user_id', $userId)->lockForUpdate()->first();
-            if (!$account) throw new InvalidArgumentException('Simulated account not found.');
-            $order = DB::table('chart_simulated_orders')->where('id', $orderId)->where('account_id', $account->id)->lockForUpdate()->first();
-            if (!$order) throw new InvalidArgumentException('Simulated order not found.');
-            $state = json_decode($order->state, true, 512, JSON_THROW_ON_ERROR);
-            $time = (int) ($candle['time'] ?? 0);
-            if ($order->status !== 'open' || $time <= (int) ($state['last_candle_time'] ?? 0)) return $state;
-            if (!empty($state['independent']) && (int) ($state['score_candle_time'] ?? 0) !== $time) {
-                throw new InvalidArgumentException('A current candle score is required before execution.');
-            }
-            $previousFees = (float) ($state['entry_fees_paid'] ?? 0);
-            $state = app(SimulatedZoneOrders::class)->advanceCandle(self::floorPendingEntries($state), $candle);
-            $state['last_candle_time'] = $time;
-            DB::table('chart_simulated_orders')->where('id', $orderId)->update(['status' => $state['status'], 'last_price' => (float) $candle['close'], 'state' => json_encode($state, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
-            $this->settle($account, $state, $previousFees);
-            return $state;
-        });
     }
 
     public function advanceIndependentCandle(int $userId, int $orderId, array $candle, array $zones, array $trendZones, array $news, ?array $fees = null): array
@@ -262,7 +195,7 @@ class SimulatedOrderStore
             if (!$order) throw new InvalidArgumentException('Simulated order not found.');
             $state = json_decode($order->state, true, 512, JSON_THROW_ON_ERROR);
             if (empty($state['independent']) || count($state['entries'] ?? []) !== 1) throw new InvalidArgumentException('Independent order required.');
-            if (!empty($state['candle_gap']) || !empty($state['candle_outage'])) return $state;
+            if (!empty($state['candle_gap']) || !empty($state['candle_outage']) || !empty($state['wrong_side'])) return $state;
             $time = (int) ($candle['time'] ?? 0);
             $cursor = (int) ($state['last_candle_time'] ?? 0);
             if ($order->status !== 'open' || $time < $cursor || ($time === $cursor && empty($state['first_candle_pending']))) return $state;
@@ -272,6 +205,18 @@ class SimulatedOrderStore
             $duration = 60;
             if (($state['entries'][0]['status'] ?? null) === 'pending' && $time >= (int) $state['end_time']) {
                 return $this->expireIndependentOrder($orderId, $state, $candle);
+            }
+            $guardStart = (int) ($state['entry_guard_start_time'] ?? $state['initial_start_time'] ?? $state['start_time']);
+            if (($state['entries'][0]['status'] ?? null) === 'pending' && $time + $duration >= $guardStart - 180) {
+                $entry = (float) $state['entries'][0]['price'];
+                $price = $time < $guardStart ? (float) ($candle['close'] ?? 0) : (float) ($candle['open'] ?? 0);
+                if ($price > 0 && ($state['side'] === 'sell' ? $price >= $entry : $price <= $entry)) {
+                    $state['wrong_side'] = ['time' => $time, 'price' => $price];
+                    $state['last_candle_time'] = $time;
+                    unset($state['first_candle_pending']);
+                    DB::table('chart_simulated_orders')->where('id', $orderId)->update(['last_price' => (float) $candle['close'], 'state' => json_encode($state, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+                    return $state;
+                }
             }
             $otherRisk = (float) DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('status', 'open')->where('id', '!=', $orderId)->sum('risk_percent');
             $baseRisk = (float) $state['base_risk_percent'];
@@ -304,6 +249,19 @@ class SimulatedOrderStore
             ]);
             $this->settle($account, $state, $previousFees);
             return $state;
+        });
+    }
+
+    public function resumeWrongSide(int $userId, int $orderId, int $time): void
+    {
+        DB::transaction(function () use ($userId, $orderId, $time) {
+            $account = DB::table('chart_simulated_accounts')->where('user_id', $userId)->first();
+            $order = $account ? DB::table('chart_simulated_orders')->where('account_id', $account->id)->where('id', $orderId)->where('status', 'open')->lockForUpdate()->first() : null;
+            if (!$order) throw new InvalidArgumentException('Simulated order not found.');
+            $state = json_decode($order->state, true, 512, JSON_THROW_ON_ERROR);
+            if ((int) ($state['wrong_side']['time'] ?? 0) !== $time) throw new InvalidArgumentException('The order warning has changed.');
+            unset($state['wrong_side']);
+            DB::table('chart_simulated_orders')->where('id', $orderId)->update(['state' => json_encode($state, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
         });
     }
 
